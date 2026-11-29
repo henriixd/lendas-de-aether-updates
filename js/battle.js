@@ -144,8 +144,8 @@ class BattleScene extends Phaser.Scene {
     this.mpTxt = this.hud(txt(this, 227, 101, '', 12, '#fff', { origin: 0.5 }));
     this.ssTxt = this.hud(txt(this, 32, 132, '', 15, '#9fdfff', { origin: [0, 0.5] }));
 
-    this.hud(txt(this, W / 2, 20, `${this.area.name} • Fase ${this.phase}`, 22, COL.goldTxt, { origin: [0.5, 0], title: true }));
-    this.dots = this.segments.map((s, i) => this.hud(txt(this, W / 2 + (i - 1) * 40, 58, s.boss ? '☠' : '●', 24, COL.dim, { origin: [0.5, 0] })));
+    this.hud(txt(this, W / 2, 20, this.hudTitle || `${this.area.name} • Fase ${this.phase}`, 22, COL.goldTxt, { origin: [0.5, 0], title: true }));
+    this.dots = this.dungeon ? [] : this.segments.map((s, i) => this.hud(txt(this, W / 2 + (i - 1) * 40, 58, s.boss ? '☠' : '●', 24, COL.dim, { origin: [0.5, 0] })));
     this.bossUi = this.add.container(0, 0).setScrollFactor(0).setDepth(1001).setVisible(false);
     this.bossName = txt(this, W / 2, 96, '', 20, '#ffb3b3', { origin: [0.5, 0] });
     this.bossBar = bar(this, W / 2 - 260, 124, 520, 18, 0xa52a2a);

@@ -1,7 +1,7 @@
 {
- "build": 18,
- "version": "0.6.1",
+ "build": 19,
+ "version": "0.6.2",
  "minNative": 2,
- "notes": "Movimento e efeitos novos: derrapada ao virar, corrida mais inclinada, corte da espada em meia-lua, clarões nos golpes, círculo mágico do Mago e flechas com Soulshot que explodem!",
+ "notes": "Masmorra! 30 níveis de ondas de monstros vindo dos dois lados, com chefe na última onda e recompensas cada vez melhores (abre no nível 6).",
  "mandatory": true
 }

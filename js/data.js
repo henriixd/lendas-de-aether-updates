@@ -4,7 +4,7 @@
 // ============================================================
 
 const GAME_TITLE = 'Lendas de Eldrin'; // nome do jogo (até a v0.5.8 era 'Lendas de Aether')
-const GAME_VERSION = '0.6.1'; // tools/make_update.py atualiza sozinho
+const GAME_VERSION = '0.6.2'; // tools/make_update.py atualiza sozinho
 const SOULSHOT_MULT = 1.25; // Soulshot: +25% de dano no ataque básico (gasta 1 por ataque)
 const DASH_COOLDOWN = 4000; // ms entre um desvio (Espaço) e outro — vale para todas as classes
 const W = 1280, H = 720, GROUND_Y = 590;
@@ -116,7 +116,7 @@ const BAG_MAX = 40;
 const POTION_LIMIT = 3; // poções por fase
 // Diamantes ganhos jogando (cada um só uma vez por conta):
 //  cada estrela nova em uma fase = 2 💎 · conquistar uma área (chefe final) = 25 💎 · subir de nível = 5 💎
-const GEM_REWARDS = { star: 2, area: 25, level: 5 };
+const GEM_REWARDS = { star: 2, area: 25, level: 5, dungeon: 10 };
 const GEAR_TYPE_LABEL = { pesada: 'Pesada', leve: 'Leve', magica: 'Mágica', any: 'Qualquer' };
 const SLOT_LABEL = { arma: 'Arma', armadura: 'Armadura', joia: 'Joia', pergaminho: 'Pergaminho', consumivel: 'Consumível' };
 

@@ -347,7 +347,7 @@ class HubScene extends Phaser.Scene {
     const lockMsg = () => toast(this, 'Do nível 1 ao 5 somente o Modo Aventura está liberado', COL.red);
     button(this, bx, 172, 436, 96, 'MODO AVENTURA', () => fadeTo(this, 'Map'), { size: 30, title: true, sub: 'Floresta Sombria e além', skin: 'btn_hero', textX: -34 });
     const modeOpts = (sub) => locked ? { size: 20, title: true, sub, skin: 'btn_locked', textX: 26, disabled: true, onLocked: lockMsg } : { size: 22, title: true, sub, skin: 'btn_bronze' };
-    button(this, bx - 112, 290, 212, 88, 'DUNGEON', () => toast(this, 'Modo Dungeon em breve', COL.blue), modeOpts('Trio • Nível 6+'));
+    button(this, bx - 112, 290, 212, 88, 'MASMORRA', () => fadeTo(this, 'Dungeon'), modeOpts(locked ? 'Ondas • Nível 6+' : `Ondas • Nível ${(c.dungeon && c.dungeon.best) || 0}/${DUNGEON_LEVELS}`));
     button(this, bx + 112, 290, 212, 88, 'ARENA', () => fadeTo(this, 'Arena'), modeOpts(locked ? 'PvP • Nível 6+' : `Liga ${leagueOf(arenaData(c).pts).name} • ${arenaData(c).pts}`));
     button(this, bx - 112, 396, 212, 84, 'LOJA', () => fadeTo(this, 'Shop'), { size: 26, title: true, sub: 'Ouro', skin: 'btn_wood' });
     const prem = button(this, bx + 112, 396, 212, 84, 'LOJA', () => fadeTo(this, 'Premium'), { size: 26, title: true, sub: 'Diamantes', skin: 'btn_blue', textX: -14 });
