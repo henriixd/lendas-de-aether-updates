@@ -417,11 +417,19 @@ class BattleScene extends Phaser.Scene {
         // (andar, pular, atacar de novo = combo). Antes disso o lado fica travado.
         if (p.action === 'attack' && now >= p.cancelAt && (dir || p.bJump > 0 || p.bAtk > 0 || atkHeld)) { p.action = null; p.anim = null; }
         if (p.action === 'hurt' && now - p.hurtAt > 190 && (dir || p.bJump > 0 || p.bAtk > 0)) { p.action = null; p.anim = null; }
-        if (dir && p.action !== 'attack' && p.action !== 'special' && p.action !== 'guard') p.face = dir;
+        // derrapada (V2): correndo rápido e apertando o lado contrário, ele trava levantando poeira e arranca para o outro lado
+        if (p.ground && dir && !p.action && !(p.skidT > 0) && p.vx * dir < -MOVE_SPEED * 0.55) { p.skidT = 0.34; p.skidDir = dir; p.skidDust = 0; Sfx.play('land', 0.5); }
+        if (p.skidT > 0) {
+          p.skidT -= dt; p.skidDust -= dt;
+          if (p.skidDust <= 0) { p.skidDust = 0.035; this.dust(p.x + Math.sign(p.vx) * 24, 2); }
+          if (p.bJump > 0 || !p.ground || p.action || dir !== p.skidDir) p.skidT = 0; // pular (ou soltar) cancela
+          else if ((Math.abs(p.vx) < 60 && p.skidT < 0.15) || p.skidT <= 0) { p.skidT = 0; p.face = dir; p.vx = dir * MOVE_SPEED * 0.55; } // trava ~0,2 s
+        }
+        if (dir && !(p.skidT > 0) && p.action !== 'attack' && p.action !== 'special' && p.action !== 'guard') p.face = dir;
         const slow = p.action === 'special' ? 0 : p.action === 'guard' ? SKILL3.warrior.move : p.action === 'hurt' ? 0.55 : p.action === 'attack' ? (p.ground ? 0.72 : 1) : 1;
-        const target = dir * MOVE_SPEED * slow * (this.held.mag || 1) * (p.slowT > 0 ? p.slowMul : 1); // analógico: empurrar pouco = andar devagar
+        const target = p.skidT > 0 ? 0 : dir * MOVE_SPEED * slow * (this.held.mag || 1) * (p.slowT > 0 ? p.slowMul : 1); // analógico: empurrar pouco = andar devagar
         // acelera rápido, freia ainda mais rápido (resposta imediata)
-        const acc = (p.ground ? (dir && Math.sign(target) === Math.sign(p.vx || target) ? 4200 : 7000) : 3800) * dt;
+        const acc = (p.skidT > 0 ? 2300 : p.ground ? (dir && Math.sign(target) === Math.sign(p.vx || target) ? 4200 : 7000) : 3800) * dt;
         if (p.ground && dir && p.vx * dir < -220) this.skid(); // virada brusca levanta poeira
         p.vx += Phaser.Math.Clamp(target - p.vx, -acc, acc);
 
@@ -494,9 +502,12 @@ class BattleScene extends Phaser.Scene {
       if (!p.ground) { const k = Phaser.Math.Clamp(Math.abs(p.vy) / 2600, 0, 0.07); by += k; bx -= k * 0.5; }
       p.spr.x = p.x; p.spr.y = p.y - bob;
       // inclinação: no ar acompanha a subida/queda; correndo, leve inclinação para frente
-      const lean = !p.ground ? Phaser.Math.Clamp(p.vx / MOVE_SPEED, -1, 1) * 5 + (p.vy < 0 ? -2 : 3) * p.face
-        : (!p.action && moving ? Phaser.Math.Clamp(p.vx / MOVE_SPEED, -1, 1) * 3 : 0);
-      p.spr.angle = Phaser.Math.Linear(p.spr.angle, lean, Math.min(1, dt * 14));
+      p.accLean = Phaser.Math.Linear(p.accLean || 0, Phaser.Math.Clamp(((p.vx - (p.lastVx ?? p.vx)) / Math.max(dt, 0.001)) / 4200, -1, 1), Math.min(1, dt * 10));
+      p.lastVx = p.vx;
+      const lean = p.skidT > 0 ? p.skidDir * 14 // derrapada: corpo jogado para trás (contra o movimento)
+        : !p.ground ? Phaser.Math.Clamp(p.vx / MOVE_SPEED, -1, 1) * 5 + (p.vy < 0 ? -2 : 3) * p.face
+        : (!p.action && moving ? Phaser.Math.Clamp(p.vx / MOVE_SPEED, -1, 1) * 8 + p.accLean * 4 : 0); // correndo: tronco à frente (V2)
+      p.spr.angle = Phaser.Math.Linear(p.spr.angle, lean, Math.min(1, dt * (p.skidT > 0 ? 26 : 14)));
       p.spr.setScale(p.baseScale * tv * p.sx * bx, p.baseScale * p.sy * by);
       p.spr.setAlpha(p.inv > 0 && p.action !== 'special' ? (Math.floor(time / 70) % 2 ? 0.45 : 1) : 1);
     }
@@ -804,8 +815,11 @@ class BattleScene extends Phaser.Scene {
         if (fin) Sfx.play('swing_heavy', 0.8); else Sfx.swing();
         p.x += face * (fin ? 22 : 10);
         const fx = this.add.image(p.x + face * 95, p.y - 100, 'fx_slash').setDepth(25).setFlipX(face < 0)
-          .setScale(fin ? 1.25 : 1.0, fin ? 1.25 : (p.combo === 1 ? -1 : 1)).setAlpha(0.75);
+          .setScale(fin ? 1.25 : 1.0, fin ? 1.25 : (p.combo === 1 ? -1 : 1)).setAlpha(FX.ok(this) ? 0 : 0.75);
         this.tweens.add({ targets: fx, alpha: 0, scaleX: fx.scaleX * 1.3, duration: 160, onComplete: () => fx.destroy() });
+        // meia-lua cheia (V2): 1º diagonal descendo, 2º subindo, 3º pesado de cima — ~110°
+        const arcs = [[-1.6, 0.3], [0.9, -0.9], [-1.7, 0.6]];
+        if (FX.ok(this)) FX.bladeArc(this, p.x + face * 30, p.y - 105, fin ? 150 : 125, arcs[p.combo][0], arcs[p.combo][1], face, fin, this.wfx || 0xffd98c);
         if (this.wfx) { // rastro de fogo da Lâmina do Dragão
           fx.setTint(this.wfx);
           const fx2 = this.add.image(fx.x, fx.y, 'fx_slash').setDepth(25).setFlipX(face < 0).setScale(fx.scaleX * 1.12, fx.scaleY * 1.12)
@@ -821,12 +835,16 @@ class BattleScene extends Phaser.Scene {
         if (fin && this.ch.level >= 5) { // Fúria: onda de choque pelo chão
           const sh = this.shoot('fx_ring', 760, 0, 0.8, true, 0, { face, dx: 90, dy: -12, noAim: true, life: 0.75, knock: 40 });
           sh.s.setScale(0.3, 0.13).setTint(0xffd36b).setRotation(0); Sfx.play('slam', 0.5);
+          FX.groundSlam(this, p.x + face * 120, p.y, face);
         }
       } else if (a.kind === 'arrow') {
-        Sfx.shoot(); this.shoot('fx_arrow', fin ? 1600 : 1250, 0, mult, fin, 0, { face, dy: -105, dx: 110, knock: fin ? 45 : 10, scale: fin ? 1.3 : 1, life: 0.62 }); // alcance ~800
+        Sfx.shoot(); const ar = this.shoot('fx_arrow', fin ? 1600 : 1250, 0, mult, fin, 0, { face, dy: -105, dx: 110, knock: fin ? 45 : 10, scale: fin ? 1.3 : 1, life: 0.62 }); // alcance ~800
+        if (ss) { ar.soul = true; ar.trail = 0x8cccff; ar.s.setTint(0xb8e0ff); FX.pop(this, p.x + face * 110, p.y - 105, 'glow', 0x8cccff, 0.06, 0.3, 160, { alpha: 0.5 }); }
         if (fin && this.ch.level >= 5) for (const ang of [-9, 9]) this.shoot('fx_arrow', 1450, ang, mult * 0.7, true, 0, { face, dy: -105, dx: 110, noAim: true, scale: 1.1, life: 0.62 }); // Tiro Triplo
       } else {
-        Sfx.magic(); this.shoot('fx_orb', fin ? 900 : 760, 0, mult, false, fin ? 130 : 80, { face, dy: -112, dx: 105, scale: fin ? 1.45 : 1, life: 0.92 }); // alcance ~700
+        Sfx.magic(); const ob = this.shoot('fx_orb', fin ? 900 : 760, 0, mult, false, fin ? 130 : 80, { face, dy: -112, dx: 105, scale: fin ? 1.45 : 1, life: 0.92 }); // alcance ~700
+        FX.magicCircle(this, p.x + face * 95, p.y - 112, 0xc6a2ff, fin ? 0.22 : 0.16, 380, { sx: 0.45 }); // círculo mágico na mão (V2)
+        if (FX.ok(this)) { ob.halo = this.add.image(ob.s.x, ob.s.y, 'fx2_glow').setTint(0xb79bff).setBlendMode('ADD').setScale(fin ? 0.55 : 0.4).setAlpha(0.8).setDepth(25); }
       }
     });
   }
@@ -861,6 +879,7 @@ class BattleScene extends Phaser.Scene {
     for (const sh of this.shots) {
       if (sh.home) this.homeShot(sh, dt);
       sh.s.x += sh.vx * dt; sh.s.y += sh.vy * dt; sh.life -= dt;
+      if (sh.halo) sh.halo.setPosition(sh.s.x, sh.s.y);
       if (sh.trail && Math.random() < 0.6) {
         const d = this.add.image(sh.s.x - Math.sign(sh.vx) * Phaser.Math.Between(0, 40), sh.s.y + Phaser.Math.Between(-14, 14), 'fx_dot').setTint(sh.trail).setScale(0.6).setDepth(24);
         this.tweens.add({ targets: d, alpha: 0, scale: 0.1, duration: 260, onComplete: () => d.destroy() });
@@ -873,12 +892,19 @@ class BattleScene extends Phaser.Scene {
           if (sh.onHit) sh.onHit(m);
           else if (sh.splash) {
             this.burst(sh.s.x, sh.s.y, 0xb79bff, 10);
+            FX.magicImpact(this, sh.s.x, sh.s.y, 0xb79bff, sh.splash > 100);
             for (const o of this.monsters) if (Math.abs(o.x - sh.s.x) < sh.splash + o.halfW) this.hitMonster(o, this.rollDmg(sh.mult), 14);
-          } else this.hitMonster(m, sh.fixed ? { dmg: sh.fixed, crit: false } : this.rollDmg(sh.mult), sh.knock, { srcX: sh.s.x - sh.vx * 0.05, key: sh.s.texture.key, noBlock: !!sh.fixed });
+          } else {
+            this.hitMonster(m, sh.fixed ? { dmg: sh.fixed, crit: false } : this.rollDmg(sh.mult), sh.knock, { srcX: sh.s.x - sh.vx * 0.05, key: sh.s.texture.key, noBlock: !!sh.fixed });
+            if (sh.soul) { // flecha com Soulshot: mini explosão, metade do dano em quem estiver colado
+              FX.soulBurst(this, sh.s.x, sh.s.y); Sfx.play('slam', 0.25);
+              for (const o of this.monsters) if (o !== m && o.hp > 0 && Math.abs(o.x - sh.s.x) < o.halfW + 70 && Math.abs((o.y ?? GROUND_Y) - o.height * 0.5 - sh.s.y) < o.height * 0.5 + 70) this.hitMonster(o, this.rollDmg(sh.mult * 0.5), 6);
+            }
+          }
           if (!sh.pierce) { sh.life = 0; break; }
         }
       }
-      if (sh.life <= 0) sh.s.destroy();
+      if (sh.life <= 0) { sh.s.destroy(); if (sh.halo) sh.halo.destroy(); }
     }
     this.shots = this.shots.filter(s => s.life > 0);
   }
@@ -1036,6 +1062,8 @@ class BattleScene extends Phaser.Scene {
   }
   novaFx(x, y, R) {
     Sfx.play('warp_out', 0.8); Sfx.play('slam', 0.5); this.cameras.main.shake(140, 0.006);
+    FX.magicCircle(this, x, y - 4, 0x9fdfff, R / 210, 700, { sy: 0.22, depth: 16, spin: 1.5 });
+    FX.magicImpact(this, x, y - 90, 0x9fdfff, true);
     for (const [d, sc, col] of [[0, 1, 0x9fdfff], [80, 0.8, 0xffffff]]) {
       const ring = this.add.image(x, y - 90, 'fx_ring').setTint(col).setScale(0.2).setDepth(27).setBlendMode('ADD');
       this.tweens.add({ targets: ring, scale: R / 110 * sc, alpha: 0, duration: 420, delay: d, ease: 'Quad.out', onComplete: () => ring.destroy() });
@@ -1122,6 +1150,8 @@ class BattleScene extends Phaser.Scene {
     const ring = this.add.image(x, y, 'fx_ring').setTint(0xfff09a).setScale(0.25, 0.4).setDepth(28).setBlendMode('ADD');
     this.tweens.add({ targets: ring, scaleX: 1.2, scaleY: 1.5, alpha: 0, duration: 320, onComplete: () => ring.destroy() });
     this.burst(x, y, 0xffe27a, 14);
+    FX.hitFlash(this, x, y, 0xffd98c, 1.6);
+    FX.pop(this, x, y, 'ring_sharp', 0xffd98c, 0.05, 0.9, 300, { sx: 0.5, alpha: 0.7 });
     for (const m of [...this.monsters]) {
       const dx = (m.x - p.x) * dir;
       if (m.hp > 0 && dx > -40 && dx < m.halfW + 260 && Math.abs((m.y ?? GROUND_Y) - p.y) < m.height + 60) {
@@ -1198,6 +1228,7 @@ class BattleScene extends Phaser.Scene {
     Sfx.play('explosion', 0.9);
     const ring = this.add.image(x, y, 'fx_ring').setTint(0xff8a2a).setDepth(28).setScale(0.2);
     this.tweens.add({ targets: ring, scale: 1.4, alpha: 0, duration: 380, onComplete: () => ring.destroy() });
+    FX.magicImpact(this, x, y, 0xff8a2a, true);
     const core = this.add.image(x, y, 'fx_glow').setScale(0.6).setDepth(28);
     this.tweens.add({ targets: core, scale: 2.6, alpha: 0, duration: 340, onComplete: () => core.destroy() });
     this.burst(x, y, 0xff9a3c, 22);
@@ -1228,6 +1259,7 @@ class BattleScene extends Phaser.Scene {
       if (!m.boss && m.hp > 0 && !(m.frozen > 0) && hasAnim(`${m.type}_hurt`)) { m.anim = null; this.monAnim(m, 'hurt'); }
     }
     this.burst(m.x - dir * m.halfW * 0.5, GROUND_Y - m.height * 0.55, 0xffe3a0, crit ? 10 : 5);
+    FX.hitFlash(this, m.x - dir * m.halfW * 0.5, (m.y ?? GROUND_Y) - m.height * 0.55, 0xffe6b0, crit || opt.stagger ? 1.4 : 1);
     this.blood(m.x - dir * m.halfW * 0.3, GROUND_Y - m.height * 0.55, dir, crit || opt.stagger ? 16 : 9, BLOOD[m.type]);
     if (m.hp <= 0) this.killMonster(m);
   }

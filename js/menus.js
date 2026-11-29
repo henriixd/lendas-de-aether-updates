@@ -22,6 +22,7 @@ class BootScene extends Phaser.Scene {
     const t = txt(this, W / 2, H / 2 - 40, 'Carregando...', 28, COL.goldTxt, { origin: 0.5, title: true });
     this.load.on('progress', p => { g.clear().fillStyle(0x333333).fillRect(W / 2 - 200, H / 2, 400, 14).fillStyle(COL.gold).fillRect(W / 2 - 200, H / 2, 400 * p, 14); });
     this.load.image('forest', 'assets/forest.jpg');
+    FX.load(this); // efeitos trazidos da V2 (assets/fx)
     this.load.image('swamp', 'assets/swamp.jpg');
     this.load.image('plat_forest', 'assets/plat_forest.png');
     this.load.image('plat_swamp', 'assets/plat_swamp.png');

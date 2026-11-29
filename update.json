@@ -1,7 +1,7 @@
 {
- "build": 17,
- "version": "0.6.0",
+ "build": 18,
+ "version": "0.6.1",
  "minNative": 2,
- "notes": "Novas habilidades no nível 8 (tecla I): Muralha de Escudo (Guerreiro), Salto Evasivo (Caçador) e Nova Gélida (Mago)!",
+ "notes": "Movimento e efeitos novos: derrapada ao virar, corrida mais inclinada, corte da espada em meia-lua, clarões nos golpes, círculo mágico do Mago e flechas com Soulshot que explodem!",
  "mandatory": true
 }
