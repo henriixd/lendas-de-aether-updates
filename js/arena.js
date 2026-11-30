@@ -69,6 +69,9 @@ function fighterInfo(c) {
 //  do jogador já existentes acertem nele.
 // ============================================================
 const RIVAL_RANGE = { warrior: [0, 120], hunter: [360, 680], mage: [320, 600] };
+// corpo sólido na Arena: distância mínima entre os dois e altura em que um passa por cima do outro
+const ARENA_BODY_W = 110, ARENA_BODY_H = 80;
+const ARENA_PASS = new Set(['roll', 'airdash', 'bash', 'teleport', 'leap']); // desvios atravessam; Investida/Escudada não
 class Rival {
   constructor(scene, info, x, mode) {
     const s = this.s = scene;
@@ -742,7 +745,7 @@ class ArenaBattleScene extends BattleScene {
     this.mode = data.mode || 'ai'; this.opp = data.opp; this.ranked = !!data.ranked; this.role = data.role; this.code = data.code;
     // a mesma cena é reaproveitada na revanche: zera o estado da rodada anterior
     this.started = false; this.lastHeard = 0; this.iLeft = false; this.myRematch = false; this.otherRematch = false; this.menuUi = null; this.waitTxt = null; this.rmTxt = null; this.ping = 0;
-    this.areaId = 'arena'; this.phase = 1; this.pvp = true; this.netMode = this.mode === 'net'; this.round = data.round || 1;
+    this.areaId = 'arena'; this.phase = 1; this.pvp = true; this.netMode = this.mode === 'net'; this.round = data.round || 1; this.bodySide = null;
     this.exitLabel = 'Desistir'; this.exitTo = () => { this.togglePause(); this.finish('lose', 'Você desistiu'); };
   }
   create() {
@@ -830,6 +833,7 @@ class ArenaBattleScene extends BattleScene {
     super.updateMonsters(dt, delta);
     const r = this.rival, p = this.p;
     r.update(dt, delta);
+    this.bodyBlock();
     this.updateRivalShots(dt);
     // câmera entre os dois lutadores
     this.camTarget.x = Phaser.Math.Clamp((p.x + r.x) / 2 + p.face * 60, W / 2, SEG - W / 2);
@@ -838,6 +842,42 @@ class ArenaBattleScene extends BattleScene {
       this.timeLeft -= dt;
       if (this.timeLeft <= 0) this.timeUp();
     }
+  }
+  // ---------- corpo sólido: um lutador não atravessa o outro andando.
+  // Passa por cima pulando, ou atravessando durante um desvio (rolamento, desvio no ar, teleporte, salto evasivo).
+  bodyBlock() {
+    const p = this.p, r = this.rival;
+    if (!p || !r || p.dead || r.dead) return;
+    const passing = (e) => !!(e.dash && ARENA_PASS.has(e.dash.kind));
+    if (passing(p) || passing(r)) { this.bodySide = null; return; }
+    if (Math.abs(p.y - r.y) > ARENA_BODY_H) return;           // um está por cima do outro (pulo)
+    const dx = r.x - p.x, ad = Math.abs(dx);
+    if (ad >= ARENA_BODY_W) { this.bodySide = Math.sign(dx) || this.bodySide; return; }
+    const side = (ad > 2 ? Math.sign(dx) : this.bodySide) || (p.face || 1); // de que lado o rival está
+    this.bodySide = side;
+    const over = ARENA_BODY_W - ad;
+    const lo = 50, hi = SEG - 50;
+    if (this.netMode || (!p.ground && r.ground)) {
+      // duelo: cada aparelho empurra só o próprio lutador (o do amigo faz o mesmo do lado dele).
+      // Quem está no ar não empurra quem está no chão: só ele é afastado.
+      p.x = Phaser.Math.Clamp(r.x - side * ARENA_BODY_W, lo, hi);
+    } else if (!r.ground && p.ground) {
+      r.x = Phaser.Math.Clamp(p.x + side * ARENA_BODY_W, lo, hi);
+      if (r.vx * side < 0) r.vx = 0;
+      r.spr.x = r.x; if (r.shadow) r.shadow.x = r.x; if (r.tag) r.tag.x = r.x;
+    } else {
+      // contra a IA: os dois se afastam pela metade (se um estiver na parede, o outro sai inteiro)
+      let px = p.x - side * over / 2, rx = r.x + side * over / 2;
+      if (rx < lo || rx > hi) { rx = Phaser.Math.Clamp(rx, lo, hi); px = rx - side * ARENA_BODY_W; }
+      if (px < lo || px > hi) { px = Phaser.Math.Clamp(px, lo, hi); rx = px + side * ARENA_BODY_W; }
+      p.x = px; r.x = rx;
+      if (r.vx * side < 0) r.vx = 0;                          // o rival para de empurrar
+      if (r.kvx * side < 0) r.kvx = 0;
+      r.spr.x = r.x; if (r.shadow) r.shadow.x = r.x; if (r.tag) r.tag.x = r.x;
+    }
+    if (p.vx * side > 0) p.vx = 0;                            // o herói para de empurrar
+    if ((p.kvx || 0) * side > 0) p.kvx = 0;
+    p.spr.x = p.x; if (p.shadow) p.shadow.x = p.x;
   }
   updateRivalShots(dt) {
     const p = this.p;

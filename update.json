@@ -1,7 +1,7 @@
 {
- "build": 22,
- "version": "0.6.5",
+ "build": 23,
+ "version": "0.6.6",
  "minNative": 2,
- "notes": "Venda vários itens de uma vez na Mochila! Loja Premium agora tem equipamentos separados por Rank (C, B, A e S). Quem já tinha item premium ganhou a versão do seu rank atual.",
+ "notes": "Arena: os lutadores não se atravessam mais andando! Para passar pelo adversário, pule por cima ou use o desvio (rolamento, teleporte, salto).",
  "mandatory": true
 }
