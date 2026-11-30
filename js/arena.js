@@ -43,14 +43,14 @@ function makeBot(c, a, slot) {
   const best = (slot0, t) => {
     const list = Object.entries(ITEMS).filter(([, d]) => d.slot === slot0 && (t === 'any' ? d.type === 'any' : d.type === t) && !d.premium && (d.lvl || 1) <= level);
     list.sort((x, y) => (y[1].lvl || 1) - (x[1].lvl || 1));
-    const pick = list[Math.min(list.length - 1, Phaser.Math.Between(0, 2))];
+    const pick = Math.random() < 0.75 ? list[0] : (list[1] || list[0]); // quase sempre o rank do próprio nível
     return pick ? pick[0] : null;
   };
-  const mk = (id, plusMax) => id ? { id, rarity: rollRarity(level / 120), plus: Phaser.Math.Between(0, plusMax) } : null;
+  const mk = (id, plusMax) => id ? { id, plus: Phaser.Math.Between(0, plusMax) } : null;
   const equip = { arma: mk(best('arma', type), 2 + slot), armadura: mk(best('armadura', type), 2 + slot), joia: Math.random() < 0.75 ? mk(best('joia', 'any'), 2) : null };
   // às vezes o adversário tem o visual premium (para mostrar a Loja)
-  if (level >= 8 && Math.random() < 0.18) equip.armadura = { id: PREMIUM_ARMOR[cls], rarity: 'epico', plus: 3 };
-  if (level >= 8 && Math.random() < 0.15) equip.arma = { id: PREMIUM_WEAPON[cls], rarity: 'epico', plus: 3 };
+  if (level >= 8 && Math.random() < 0.18) equip.armadura = { id: PREMIUM_ARMOR[cls], plus: 3 };
+  if (level >= 8 && Math.random() < 0.15) equip.arma = { id: PREMIUM_WEAPON[cls], plus: 3 };
   const pts = Math.max(0, a.pts + [-70, 0, 90][slot] + Phaser.Math.Between(-30, 30));
   const name = Phaser.Utils.Array.GetRandom(BOT_NAMES) + (Math.random() < 0.35 ? Phaser.Math.Between(2, 99) : '');
   return { name, cls, gender, level, equip, pts, bot: true, ss: level >= 8 && Math.random() < 0.5 };
@@ -59,7 +59,7 @@ function botSkill(o) { return Phaser.Math.Clamp(0.25 + (o.pts - ARENA_START) / 9
 // o que o outro aparelho precisa saber do meu herói
 function fighterInfo(c) {
   const e = {};
-  for (const k of ['arma', 'armadura', 'joia']) { const it = c.equip[k]; e[k] = it ? { id: it.id, rarity: it.rarity || 'comum', plus: it.plus || 0 } : null; }
+  for (const k of ['arma', 'armadura', 'joia']) { const it = c.equip[k]; e[k] = it ? { id: it.id, plus: it.plus || 0, mods: it.mods || [] } : null; }
   return { name: c.name, cls: c.cls, gender: c.gender, level: c.level, equip: e, st: charStats(c), pts: arenaData(c).pts };
 }
 

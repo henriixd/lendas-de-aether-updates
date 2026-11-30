@@ -10,7 +10,7 @@ const config = {
   dom: { createContainer: true },
   input: { activePointers: 4 },
   render: { antialias: true, roundPixels: false },
-  scene: [BootScene, TitleScene, CharSelectScene, CharCreateScene, HubScene, BagScene, ShopScene, PremiumScene, MapScene, BattleScene, ArenaScene, ArenaBattleScene, DungeonScene, DungeonBattleScene],
+  scene: [BootScene, TitleScene, CharSelectScene, CharCreateScene, HubScene, BagScene, ShopScene, PremiumScene, MapScene, BattleScene, ArenaScene, ArenaBattleScene, DungeonScene, DungeonBattleScene, ForgeScene],
 };
 window.addEventListener('load', () => {
   let started = false;

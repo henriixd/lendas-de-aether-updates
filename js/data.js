@@ -4,7 +4,7 @@
 // ============================================================
 
 const GAME_TITLE = 'Lendas de Eldrin'; // nome do jogo (até a v0.5.8 era 'Lendas de Aether')
-const GAME_VERSION = '0.6.2'; // tools/make_update.py atualiza sozinho
+const GAME_VERSION = '0.6.3'; // tools/make_update.py atualiza sozinho
 const SOULSHOT_MULT = 1.25; // Soulshot: +25% de dano no ataque básico (gasta 1 por ataque)
 const DASH_COOLDOWN = 4000; // ms entre um desvio (Espaço) e outro — vale para todas as classes
 const W = 1280, H = 720, GROUND_Y = 590;
@@ -122,100 +122,69 @@ const SLOT_LABEL = { arma: 'Arma', armadura: 'Armadura', joia: 'Joia', pergaminh
 
 // type: pesada/leve/magica (restrição de classe) — joias e pergaminhos: 'any'
 const ITEMS = {
-  // ---------- iniciais
-  w_train_sword: { name: 'Espada de Treino', slot: 'arma', type: 'pesada', atk: 4, price: 40, lvl: 1 },
-  w_train_bow:   { name: 'Arco de Treino', slot: 'arma', type: 'leve', atk: 4, crit: 1, price: 40, lvl: 1 },
-  w_train_staff: { name: 'Cajado de Aprendiz', slot: 'arma', type: 'magica', atk: 5, price: 40, lvl: 1 },
-  a_chain:       { name: 'Cota de Malha', slot: 'armadura', type: 'pesada', def: 10, price: 40, lvl: 1 },
-  a_leather:     { name: 'Gibão de Couro', slot: 'armadura', type: 'leve', def: 3, crit: 2, price: 40, lvl: 1 },
-  a_robe:        { name: 'Manto de Aprendiz', slot: 'armadura', type: 'magica', def: 2, atk: 1, price: 40, lvl: 1 },
-  // ---------- loja
-  w_longsword:   { name: 'Espada Longa', slot: 'arma', type: 'pesada', atk: 10, price: 260, lvl: 2, shop: true },
-  w_recurve:     { name: 'Arco Recurvo', slot: 'arma', type: 'leve', atk: 9, crit: 3, price: 260, lvl: 2, shop: true },
-  w_oakstaff:    { name: 'Cajado de Carvalho', slot: 'arma', type: 'magica', atk: 11, price: 260, lvl: 2, shop: true },
-  a_plate:       { name: 'Armadura de Placas', slot: 'armadura', type: 'pesada', def: 25, hp: 30, price: 300, lvl: 3, shop: true },
-  a_hardleather: { name: 'Couro Reforçado', slot: 'armadura', type: 'leve', def: 7, hp: 15, crit: 3, price: 300, lvl: 3, shop: true },
-  a_arcane:      { name: 'Túnica Arcana', slot: 'armadura', type: 'magica', def: 5, hp: 20, atk: 3, price: 300, lvl: 3, shop: true },
-  j_ring_str:    { name: 'Anel de Força', slot: 'joia', type: 'any', atk: 3, price: 180, lvl: 1, shop: true },
-  j_amulet_life: { name: 'Amuleto da Vida', slot: 'joia', type: 'any', hp: 25, price: 180, lvl: 1, shop: true },
-  j_earring:     { name: 'Brinco do Falcão', slot: 'joia', type: 'any', crit: 5, price: 220, lvl: 2, shop: true },
   s_enchant:     { name: 'Pergaminho de Encantamento', slot: 'pergaminho', type: 'any', price: 120, lvl: 1, shop: true,
-                   info: 'Encanta arma/armadura/joia equipada: +1 nível (+12% dos atributos).' },
-  // ---------- drops da Floresta Sombria
-  w_thornblade:  { name: 'Lâmina de Espinhos', slot: 'arma', type: 'pesada', atk: 14, crit: 2, price: 420, lvl: 4, drop: true },
-  w_shadowbow:   { name: 'Arco das Sombras', slot: 'arma', type: 'leve', atk: 13, crit: 5, price: 420, lvl: 4, drop: true },
-  w_rootstaff:   { name: 'Cajado de Raiz Ancestral', slot: 'arma', type: 'magica', atk: 16, price: 420, lvl: 4, drop: true },
-  j_moss_ring:   { name: 'Anel de Musgo', slot: 'joia', type: 'any', hp: 15, def: 2, price: 200, lvl: 1, drop: true },
-  // ---------- drops do Pântano Venenoso (nível 5+)
-  w_venomblade:  { name: 'Espada Peçonhenta', slot: 'arma', type: 'pesada', atk: 22, crit: 3, price: 700, lvl: 6, drop: 'swamp' },
-  w_reedbow:     { name: 'Arco de Junco Negro', slot: 'arma', type: 'leve', atk: 20, crit: 7, price: 700, lvl: 6, drop: 'swamp' },
-  w_bogstaff:    { name: 'Cajado do Lodo', slot: 'arma', type: 'magica', atk: 25, price: 700, lvl: 6, drop: 'swamp' },
-  a_scalemail:   { name: 'Cota de Escamas', slot: 'armadura', type: 'pesada', def: 42, hp: 55, price: 650, lvl: 7, drop: 'swamp' },
-  a_toadhide:    { name: 'Couro de Sapo', slot: 'armadura', type: 'leve', def: 12, hp: 35, crit: 4, price: 650, lvl: 7, drop: 'swamp' },
-  a_mirerobe:    { name: 'Manto do Pântano', slot: 'armadura', type: 'magica', def: 9, hp: 40, atk: 5, price: 650, lvl: 7, drop: 'swamp' },
-  j_fang:        { name: 'Presa Venenosa', slot: 'joia', type: 'any', atk: 6, crit: 3, price: 420, lvl: 5, drop: 'swamp' },
-  // ---------- drops das Cavernas de Cristal (nível 10+)
-  w_crystalblade:{ name: 'Montante de Quartzo', slot: 'arma', type: 'pesada', atk: 32, crit: 4, price: 1200, lvl: 12, drop: 'caves' },
-  w_prismbow:    { name: 'Arco Prismático', slot: 'arma', type: 'leve', atk: 29, crit: 9, price: 1200, lvl: 12, drop: 'caves' },
-  w_geodestaff:  { name: 'Cajado de Geodo', slot: 'arma', type: 'magica', atk: 36, crit: 2, price: 1200, lvl: 12, drop: 'caves' },
-  a_golemplate:  { name: 'Couraça de Golem', slot: 'armadura', type: 'pesada', def: 62, hp: 90, price: 1100, lvl: 14, drop: 'caves' },
-  a_minervest:   { name: 'Colete do Mineiro', slot: 'armadura', type: 'leve', def: 18, hp: 60, crit: 6, price: 1100, lvl: 14, drop: 'caves' },
-  a_gemrobe:     { name: 'Manto de Gemas', slot: 'armadura', type: 'magica', def: 14, hp: 65, atk: 8, price: 1100, lvl: 14, drop: 'caves' },
-  j_geode:       { name: 'Anel de Geodo', slot: 'joia', type: 'any', hp: 45, def: 5, crit: 3, price: 800, lvl: 11, drop: 'caves' },
-  // ---------- drops do Deserto Escarlate (nível 20+)
-  w_sunsaber:    { name: 'Sabre do Sol', slot: 'arma', type: 'pesada', atk: 46, crit: 5, price: 2000, lvl: 22, drop: 'desert' },
-  w_stingbow:    { name: 'Arco do Ferrão', slot: 'arma', type: 'leve', atk: 42, crit: 12, price: 2000, lvl: 22, drop: 'desert' },
-  w_pharaohstaff:{ name: 'Cetro do Faraó', slot: 'arma', type: 'magica', atk: 52, crit: 3, price: 2000, lvl: 22, drop: 'desert' },
-  a_sandplate:   { name: 'Armadura Escarlate', slot: 'armadura', type: 'pesada', def: 90, hp: 140, price: 1900, lvl: 24, drop: 'desert' },
-  a_dunecloak:   { name: 'Capa das Dunas', slot: 'armadura', type: 'leve', def: 26, hp: 95, crit: 8, price: 1900, lvl: 24, drop: 'desert' },
-  a_tombrobe:    { name: 'Túnica da Tumba', slot: 'armadura', type: 'magica', def: 20, hp: 100, atk: 12, price: 1900, lvl: 24, drop: 'desert' },
-  j_scarab:      { name: 'Escaravelho Dourado', slot: 'joia', type: 'any', atk: 10, crit: 5, hp: 40, price: 1400, lvl: 21, drop: 'desert' },
-  // ---------- drops dos Picos Gelados (nível 30+)
-  w_frostbrand:  { name: 'Espada Glacial', slot: 'arma', type: 'pesada', atk: 64, crit: 6, price: 3000, lvl: 32, drop: 'peaks' },
-  w_frostbow:    { name: 'Arco da Nevasca', slot: 'arma', type: 'leve', atk: 58, crit: 14, price: 3000, lvl: 32, drop: 'peaks' },
-  w_icestaff:    { name: 'Cajado do Inverno', slot: 'arma', type: 'magica', atk: 72, crit: 4, price: 3000, lvl: 32, drop: 'peaks' },
-  a_frostplate:  { name: 'Armadura Glacial', slot: 'armadura', type: 'pesada', def: 125, hp: 195, price: 2800, lvl: 34, drop: 'peaks' },
-  a_furcoat:     { name: 'Casaco de Pele de Lobo', slot: 'armadura', type: 'leve', def: 36, hp: 135, crit: 10, price: 2800, lvl: 34, drop: 'peaks' },
-  a_snowrobe:    { name: 'Manto da Nevasca', slot: 'armadura', type: 'magica', def: 28, hp: 140, atk: 17, price: 2800, lvl: 34, drop: 'peaks' },
-  j_frostgem:    { name: 'Lágrima de Gelo', slot: 'joia', type: 'any', atk: 14, crit: 6, hp: 58, price: 2100, lvl: 31, drop: 'peaks' },
-  // ---------- drops da Cidadela Infernal (nível 40+)
-  w_hellblade:   { name: 'Lâmina Infernal', slot: 'arma', type: 'pesada', atk: 86, crit: 7, price: 4500, lvl: 42, drop: 'citadel' },
-  w_emberbow:    { name: 'Arco de Brasa', slot: 'arma', type: 'leve', atk: 78, crit: 16, price: 4500, lvl: 42, drop: 'citadel' },
-  w_demonstaff:  { name: 'Cetro Demoníaco', slot: 'arma', type: 'magica', atk: 97, crit: 5, price: 4500, lvl: 42, drop: 'citadel' },
-  a_demonplate:  { name: 'Couraça Demoníaca', slot: 'armadura', type: 'pesada', def: 165, hp: 260, price: 4200, lvl: 44, drop: 'citadel' },
-  a_ashcloak:    { name: 'Capa de Cinzas', slot: 'armadura', type: 'leve', def: 48, hp: 180, crit: 12, price: 4200, lvl: 44, drop: 'citadel' },
-  a_flamerobe:   { name: 'Túnica das Chamas', slot: 'armadura', type: 'magica', def: 37, hp: 190, atk: 23, price: 4200, lvl: 44, drop: 'citadel' },
-  j_hellheart:   { name: 'Coração de Magma', slot: 'joia', type: 'any', atk: 19, crit: 7, hp: 78, price: 3200, lvl: 41, drop: 'citadel' },
-  // ---------- drops do Abismo do Vazio (nível 50+)
-  w_voidblade:   { name: 'Espada do Vazio', slot: 'arma', type: 'pesada', atk: 112, crit: 8, price: 6500, lvl: 52, drop: 'abyss' },
-  w_eclipsebow:  { name: 'Arco do Eclipse', slot: 'arma', type: 'leve', atk: 102, crit: 18, price: 6500, lvl: 52, drop: 'abyss' },
-  w_voidstaff:   { name: 'Cajado do Abismo', slot: 'arma', type: 'magica', atk: 126, crit: 6, price: 6500, lvl: 52, drop: 'abyss' },
-  a_voidplate:   { name: 'Armadura do Abismo', slot: 'armadura', type: 'pesada', def: 210, hp: 340, price: 6000, lvl: 54, drop: 'abyss' },
-  a_wraithcloak: { name: 'Manto Espectral', slot: 'armadura', type: 'leve', def: 62, hp: 235, crit: 14, price: 6000, lvl: 54, drop: 'abyss' },
-  a_eclipserobe: { name: 'Túnica do Eclipse', slot: 'armadura', type: 'magica', def: 48, hp: 245, atk: 30, price: 6000, lvl: 54, drop: 'abyss' },
-  j_voideye:     { name: 'Olho do Vazio', slot: 'joia', type: 'any', atk: 25, crit: 8, hp: 100, price: 4600, lvl: 51, drop: 'abyss' },
+                   info: 'Use na Forja: +1 nível de encantamento no item (+12% dos atributos).' },
   // ---------- Loja Premium (diamantes): já vêm Épicos e encantados +3
-  p_dragonblade:   { name: 'Lâmina do Dragão', slot: 'arma', type: 'pesada', atk: 18, crit: 4, price: 900, lvl: 3, premium: true, look: '🔥 Rastro de fogo nos golpes' },
-  p_stormbow:      { name: 'Arco da Tempestade', slot: 'arma', type: 'leve', atk: 16, crit: 9, price: 900, lvl: 3, premium: true, look: '⚡ Flechas com raios' },
-  p_starstaff:     { name: 'Cajado Estelar', slot: 'arma', type: 'magica', atk: 20, crit: 2, price: 900, lvl: 3, premium: true, look: '✨ Brilho de estrelas no cajado' },
-  p_lionplate:     { name: 'Armadura do Leão', slot: 'armadura', type: 'pesada', def: 32, hp: 50, price: 900, lvl: 4, premium: true, look: '👑 Muda o visual do personagem' },
-  p_shadowcloak:   { name: 'Manto das Sombras', slot: 'armadura', type: 'leve', def: 9, hp: 35, crit: 5, price: 900, lvl: 4, premium: true, look: '👑 Muda o visual do personagem' },
-  p_archrobe:      { name: 'Túnica do Arquimago', slot: 'armadura', type: 'magica', def: 7, hp: 35, atk: 5, price: 900, lvl: 4, premium: true, look: '👑 Muda o visual do personagem' },
-  p_phoenixamulet: { name: 'Amuleto da Fênix', slot: 'joia', type: 'any', hp: 40, atk: 4, crit: 3, price: 700, lvl: 2, premium: true, look: '🔥 Aura de brasas' },
+  p_dragonblade:   { name: 'Lâmina do Dragão', slot: 'arma', type: 'pesada', atk: 18, crit: 4, price: 900, lvl: 3, premium: true, gclass: 'espada', look: '🔥 Rastro de fogo nos golpes' },
+  p_stormbow:      { name: 'Arco da Tempestade', slot: 'arma', type: 'leve', atk: 16, crit: 9, price: 900, lvl: 3, premium: true, gclass: 'arco', look: '⚡ Flechas com raios' },
+  p_starstaff:     { name: 'Cajado Estelar', slot: 'arma', type: 'magica', atk: 20, crit: 2, price: 900, lvl: 3, premium: true, gclass: 'cajado', look: '✨ Brilho de estrelas no cajado' },
+  p_lionplate:     { name: 'Armadura do Leão', slot: 'armadura', type: 'pesada', def: 32, hp: 50, price: 900, lvl: 4, premium: true, gclass: 'couraca', look: '👑 Muda o visual do personagem' },
+  p_shadowcloak:   { name: 'Manto das Sombras', slot: 'armadura', type: 'leve', def: 9, hp: 35, crit: 5, price: 900, lvl: 4, premium: true, gclass: 'couro', look: '👑 Muda o visual do personagem' },
+  p_archrobe:      { name: 'Túnica do Arquimago', slot: 'armadura', type: 'magica', def: 7, hp: 35, atk: 5, price: 900, lvl: 4, premium: true, gclass: 'manto', look: '👑 Muda o visual do personagem' },
+  p_phoenixamulet: { name: 'Amuleto da Fênix', slot: 'joia', type: 'any', hp: 40, atk: 4, crit: 3, price: 700, lvl: 2, premium: true, gclass: 'amuleto', look: '🔥 Aura de brasas' },
   // ---------- consumíveis
   c_soulshot: { name: 'Soulshot', slot: 'consumivel', type: 'any', price: 100, lvl: 1, shop: true, shopQty: 100, use: 'auto',
     info: '100 cargas. Cada ataque gasta 1: +25% de dano e pó mágico na arma (automático).' },
   c_potion:  { name: 'Poção de Vida', slot: 'consumivel', type: 'any', price: 60, lvl: 1, shop: true, use: 'battle', info: 'Na batalha (tecla Q ou botão da poção): recupera 40% da vida. Até 3 por fase.' },
   c_phoenix: { name: 'Pena da Fênix', slot: 'consumivel', type: 'any', price: 200, lvl: 1, use: 'auto', info: 'Se você cair na batalha, revive na hora com 50% da vida (gasta 1 pena).' },
-  s_blessed: { name: 'Pergaminho Abençoado', slot: 'pergaminho', type: 'any', price: 240, lvl: 1, info: 'Encanta o item equipado: +1 nível com 100% de sucesso (até +10).' },
+  s_blessed: { name: 'Pergaminho Abençoado', slot: 'pergaminho', type: 'any', price: 240, lvl: 1, info: 'Use na Forja: +1 nível de encantamento com 100% de sucesso (até +10).' },
   c_xp:      { name: 'Elixir da Sabedoria', slot: 'consumivel', type: 'any', price: 150, lvl: 1, use: 'bag', info: 'Use na mochila: EXP em dobro nas próximas 3 fases vencidas.' },
   c_gold:    { name: 'Saco de Ouro', slot: 'consumivel', type: 'any', price: 250, lvl: 1, use: 'bag', info: 'Use na mochila: recebe 1500 de ouro.' },
 };
 
+// ---------------- RANKS (estilo Solo Leveling): o rank do herói vem do nível
+const RANKS = [
+  { id: 'C', min: 1,  color: '#b8c4cc', glow: null,     slot: 'slot_dark' },
+  { id: 'B', min: 20, color: '#62a8ff', glow: 0x3d7bff, slot: 'slot_blue' },
+  { id: 'A', min: 40, color: '#c77dff', glow: 0xa64dff, slot: 'slot_purple' },
+  { id: 'S', min: 60, color: '#ffcc4d', glow: 0xffb300, slot: 'slot_gold' },
+];
+function rankOf(level) { let r = RANKS[0]; for (const k of RANKS) if (level >= k.min) r = k; return r; }
+function rankById(id) { return RANKS.find(r => r.id === id) || RANKS[0]; }
+// ---------------- CLASSES DE ITEM: cada classe tem um valor fixo por rank (C, B, A, S).
+// O que diferencia dois itens iguais: encantamento (+1..+10) e, no futuro, os modificadores da Forja.
+const GEAR_CLASSES = {
+  espada:  { name: 'Espada',             slot: 'arma',     type: 'pesada', icon: 'icon_sword_green', ranks: { C: { atk: 10, crit: 1 }, B: { atk: 44, crit: 5 }, A: { atk: 84, crit: 7 }, S: { atk: 120, crit: 9 } } },
+  arco:    { name: 'Arco',               slot: 'arma',     type: 'leve',   icon: 'icon_bow2',        ranks: { C: { atk: 9, crit: 3 }, B: { atk: 40, crit: 11 }, A: { atk: 76, crit: 15 }, S: { atk: 108, crit: 19 } } },
+  cajado:  { name: 'Cajado',             slot: 'arma',     type: 'magica', icon: 'icon_staff',       ranks: { C: { atk: 11 }, B: { atk: 48, crit: 3 }, A: { atk: 92, crit: 5 }, S: { atk: 130, crit: 7 } } },
+  couraca: { name: 'Couraça',    slot: 'armadura', type: 'pesada', icon: 'icon_plate',       ranks: { C: { def: 18, hp: 25 }, B: { def: 85, hp: 130 }, A: { def: 160, hp: 250 }, S: { def: 230, hp: 360 } } },
+  couro:   { name: 'Gibão de Couro',  slot: 'armadura', type: 'leve',   icon: 'icon_leather',     ranks: { C: { def: 5, hp: 12, crit: 2 }, B: { def: 25, hp: 90, crit: 8 }, A: { def: 46, hp: 175, crit: 12 }, S: { def: 66, hp: 255, crit: 15 } } },
+  manto:   { name: 'Manto Arcano',       slot: 'armadura', type: 'magica', icon: 'icon_robe',        ranks: { C: { def: 4, hp: 15, atk: 2 }, B: { def: 19, hp: 95, atk: 11 }, A: { def: 36, hp: 185, atk: 22 }, S: { def: 52, hp: 270, atk: 32 } } },
+  anel:    { name: 'Anel',               slot: 'joia',     type: 'any',    icon: 'icon_ring',        ranks: { C: { atk: 3 }, B: { atk: 9, crit: 2 }, A: { atk: 18, crit: 3 }, S: { atk: 27, crit: 4 } } },
+  amuleto: { name: 'Amuleto',            slot: 'joia',     type: 'any',    icon: 'icon_amulet',      ranks: { C: { hp: 25 }, B: { hp: 70, def: 4 }, A: { hp: 140, def: 8 }, S: { hp: 210, def: 12 } } },
+  brinco:  { name: 'Brinco',             slot: 'joia',     type: 'any',    icon: 'icon_earring',     ranks: { C: { crit: 4 }, B: { crit: 7, atk: 4 }, A: { crit: 9, atk: 8 }, S: { crit: 12, atk: 12 } } },
+};
+const RANK_PRICE = { C: 250, B: 2200, A: 5000, S: 9500 };
+// cria os itens "classe + rank" (ex.: g_espada_C = "Espada Rank C")
+for (const [g, gc] of Object.entries(GEAR_CLASSES)) for (const r of RANKS) {
+  ITEMS[`g_${g}_${r.id}`] = { name: `${gc.name} Rank ${r.id}`, slot: gc.slot, type: gc.type, gclass: g, rank: r.id, lvl: r.min,
+    price: Math.round(RANK_PRICE[r.id] * (gc.slot === 'joia' ? 0.7 : 1)), shop: true, ...gc.ranks[r.id] };
+}
+function gearId(g, rank) { return `g_${g}_${rank}`; }
+// rank dos itens que caem em cada área (Floresta/Pântano/Cavernas = C, Deserto/Picos = B, Cidadela/Abismo = A)
+const AREA_RANK = { forest: 'C', swamp: 'C', caves: 'C', desert: 'B', peaks: 'B', citadel: 'A', abyss: 'A' };
+// sorteia um item de rank: own = chance de ser da classe do herói (arma/armadura do tipo dele)
+function rollGear(rank, gearType, own = 0.6) {
+  const all = Object.keys(GEAR_CLASSES), mine = all.filter(g => GEAR_CLASSES[g].type === gearType || GEAR_CLASSES[g].type === 'any');
+  return gearId(Phaser.Utils.Array.GetRandom(Math.random() < own ? mine : all), rank);
+}
+// itens de antes dos ranks (saves antigos) -> [classe, rank]
+const OLD_ITEMS = { w_train_sword: ['espada', 'C'], w_train_bow: ['arco', 'C'], w_train_staff: ['cajado', 'C'], a_chain: ['couraca', 'C'], a_leather: ['couro', 'C'], a_robe: ['manto', 'C'], w_longsword: ['espada', 'C'], w_recurve: ['arco', 'C'], w_oakstaff: ['cajado', 'C'], a_plate: ['couraca', 'C'], a_hardleather: ['couro', 'C'], a_arcane: ['manto', 'C'], j_ring_str: ['anel', 'C'], j_amulet_life: ['amuleto', 'C'], j_earring: ['brinco', 'C'], w_thornblade: ['espada', 'C'], w_shadowbow: ['arco', 'C'], w_rootstaff: ['cajado', 'C'], j_moss_ring: ['amuleto', 'C'], w_venomblade: ['espada', 'C'], w_reedbow: ['arco', 'C'], w_bogstaff: ['cajado', 'C'], a_scalemail: ['couraca', 'C'], a_toadhide: ['couro', 'C'], a_mirerobe: ['manto', 'C'], j_fang: ['anel', 'C'], w_crystalblade: ['espada', 'C'], w_prismbow: ['arco', 'C'], w_geodestaff: ['cajado', 'C'], a_golemplate: ['couraca', 'C'], a_minervest: ['couro', 'C'], a_gemrobe: ['manto', 'C'], j_geode: ['amuleto', 'C'], w_sunsaber: ['espada', 'B'], w_stingbow: ['arco', 'B'], w_pharaohstaff: ['cajado', 'B'], a_sandplate: ['couraca', 'B'], a_dunecloak: ['couro', 'B'], a_tombrobe: ['manto', 'B'], j_scarab: ['anel', 'B'], w_frostbrand: ['espada', 'B'], w_frostbow: ['arco', 'B'], w_icestaff: ['cajado', 'B'], a_frostplate: ['couraca', 'B'], a_furcoat: ['couro', 'B'], a_snowrobe: ['manto', 'B'], j_frostgem: ['anel', 'B'], w_hellblade: ['espada', 'A'], w_emberbow: ['arco', 'A'], w_demonstaff: ['cajado', 'A'], a_demonplate: ['couraca', 'A'], a_ashcloak: ['couro', 'A'], a_flamerobe: ['manto', 'A'], j_hellheart: ['anel', 'A'], w_voidblade: ['espada', 'A'], w_eclipsebow: ['arco', 'A'], w_voidstaff: ['cajado', 'A'], a_voidplate: ['couraca', 'A'], a_wraithcloak: ['couro', 'A'], a_eclipserobe: ['manto', 'A'], j_voideye: ['anel', 'A'] };
+
 const STARTER_GEAR = {
-  warrior: ['w_train_sword', 'a_chain'],
-  hunter: ['w_train_bow', 'a_leather'],
-  mage: ['w_train_staff', 'a_robe'],
+  warrior: ['g_espada_C', 'g_couraca_C'],
+  hunter: ['g_arco_C', 'g_couro_C'],
+  mage: ['g_cajado_C', 'g_manto_C'],
 };
 
 // ---------------- Áreas do Modo Aventura

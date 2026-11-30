@@ -16,13 +16,14 @@ function dungeonLevel(L) {
   const boss = PHASES[area.id][L % 5 === 0 ? 9 : 4].boss;
   const perWave = (w) => Math.min(10, 2 + Math.floor(L / 4) + w);   // w = 1..waves
   const rw = phaseRewards(Math.min(10, gphase - (area.tier || 0)), area.id);
+  const recLvl = Math.max(DUNGEON_MIN_LVL, Math.min(60, Math.round(gphase * 0.85)));
   return {
+    rank: L === DUNGEON_LEVELS ? 'S' : rankOf(recLvl).id,  // rank do equipamento da recompensa (o último nível dá Rank S)
     L, gphase, area, waves, types, boss, perWave,
     recLvl: Math.max(DUNGEON_MIN_LVL, Math.min(60, Math.round(gphase * 0.85))),
     total: Array.from({ length: waves }, (_, i) => perWave(i + 1)).reduce((a, b) => a + b, 0),
     gold: 200 + 90 * L + Math.round(rw.gold * 1.5),
     xp: Math.round(rw.xp * 1.6),
-    rarity: 0.04 + L * 0.006,                                  // chance melhor de raro/épico
   };
 }
 function dungeonData(c) {
@@ -78,7 +79,7 @@ class DungeonScene extends Phaser.Scene {
     const first = D.L > d.best;
     [
       [`+${D.xp} EXP   •   +${D.gold} ouro`, COL.text],
-      ['1 equipamento (mais chance de raro)', COL.dim],
+      [`1 equipamento Rank ${D.rank}`, COL.dim],
       ['Pergaminho + Soulshots ou Poção', COL.dim],
       [first ? `1ª vitória: +${GEM_REWARDS.dungeon} 💎` : 'Já vencido: dá para repetir', first ? '#9fe3ff' : COL.dim],
     ].forEach(([s, col], i) => txt(this, 840, 378 + i * 28, s, 17, col));
@@ -187,14 +188,10 @@ class DungeonBattleScene extends BattleScene {
     for (let lv = lvlBefore + 1; lv <= c.level; lv++) gemJobs.push(Wallet.earn('level', lv));
     const got = [];
     if (full) {
-      const pool = Object.keys(ITEMS).filter(id => ITEMS[id].slot !== 'pergaminho' && ITEMS[id].slot !== 'consumivel' &&
-        (D.area.id === 'forest' ? ITEMS[id].drop === true : ITEMS[id].drop === D.area.id));
-      const own = pool.filter(id => ITEMS[id].type === this.k.gearType);
-      const drops = [];
-      if (pool.length) { const id = Phaser.Utils.Array.GetRandom(own.length && Math.random() < 0.6 ? own : pool); drops.push([id, rollRarity(D.rarity)]); }
-      drops.push(['s_enchant', 'comum']);
-      if (D.L >= 15 && Math.random() < 0.2 + D.L * 0.01) drops.push(['s_blessed', 'comum']);
-      for (const [id, r] of drops) if (c.bag.length < bagCap(c)) { const it = Save.makeItem(id, r); c.bag.push(it); got.push(it); }
+      const drops = [[rollGear(D.rank, this.k.gearType)]];
+      drops.push(['s_enchant']);
+      if (D.L >= 15 && Math.random() < 0.2 + D.L * 0.01) drops.push(['s_blessed']);
+      for (const [id] of drops) if (c.bag.length < bagCap(c)) { const it = Save.makeItem(id); c.bag.push(it); got.push(it); }
       // consumíveis: Soulshots ou Poção
       if (Math.random() < 0.5) { const q = 40 + D.L * 4; addItem(c, 'c_soulshot', { qty: q }); got.push({ id: 'c_soulshot', qty: q }); }
       else { addItem(c, 'c_potion', 1); got.push({ id: 'c_potion', qty: 1 }); }
@@ -235,8 +232,8 @@ class DungeonBattleScene extends BattleScene {
     L(txt(this, W / 2, y + 30, `Nível ${c.level} • EXP ${c.xp}/${need}`, 17, COL.dim, { origin: 0.5 })); y += 70;
     if (!win) L(txt(this, W / 2, y, 'Derrota paga 25% das recompensas pelas ondas vencidas.\nItens só vencendo todas as ondas.', 17, COL.dim, { origin: 0.5, align: 'center' }));
     r.got.forEach((it, k) => {
-      const tag = it.rarity ? ` (${RARITY[it.rarity].name})` : '', q = it.qty > 1 ? ` x${it.qty}` : '';
-      L(txt(this, W / 2, y + k * 28, `${ITEMS[it.id].name}${q}${tag}`, 19, it.uid ? itemColor(it) : '#9fe3ff', { origin: 0.5 }));
+      const q = it.qty > 1 ? ` x${it.qty}` : '';
+      L(txt(this, W / 2, y + k * 28, `${ITEMS[it.id].name}${q}`, 19, it.uid ? itemColor(it) : '#9fe3ff', { origin: 0.5 }));
     });
     if (win && r.first) L(txt(this, W / 2, 520, D.L < DUNGEON_LEVELS ? `Nível ${D.L + 1} liberado!` : 'Você venceu a Masmorra inteira!', 22, '#7dff6a', { origin: 0.5 }));
     const pcKeys = !(this.sys.game.device.input.touch || location.search.includes('touch'));

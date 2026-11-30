@@ -1,7 +1,7 @@
 {
- "build": 19,
- "version": "0.6.2",
+ "build": 20,
+ "version": "0.6.3",
  "minNative": 2,
- "notes": "Masmorra! 30 níveis de ondas de monstros vindo dos dois lados, com chefe na última onda e recompensas cada vez melhores (abre no nível 6).",
+ "notes": "Ranks C, B, A e S! Itens agora têm classe e rank (Espada Rank C, Rank B...), sem raridade. Nova Forja na Vila para encantar seus itens. Seus itens antigos foram convertidos automaticamente.",
  "mandatory": true
 }

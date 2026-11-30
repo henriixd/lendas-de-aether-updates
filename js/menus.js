@@ -313,6 +313,7 @@ class HubScene extends Phaser.Scene {
     ui(this, 22, 8, 'panel_header', 584, 128);
     txt(this, 52, 22, c.name, 34, '#f3e2b8', { title: true });
     txt(this, 54, 66, `${k.name}  •  Nível ${c.level}`, 22, COL.goldTxt);
+    rankBadge(this, 548, 58, rankOf(c.level), 76);
     const need = xpToNext(c.level), bw = 390;
     ui(this, 52, 100, 'bar_track_dark', bw, 18);
     const fill = ui(this, 52, 100, 'bar_blue', bw, 18); fill.setCrop(0, 0, Math.max(10, bw * Math.min(1, c.xp / need)), 18);
@@ -352,7 +353,8 @@ class HubScene extends Phaser.Scene {
     button(this, bx - 112, 396, 212, 84, 'LOJA', () => fadeTo(this, 'Shop'), { size: 26, title: true, sub: 'Ouro', skin: 'btn_wood' });
     const prem = button(this, bx + 112, 396, 212, 84, 'LOJA', () => fadeTo(this, 'Premium'), { size: 26, title: true, sub: 'Diamantes', skin: 'btn_blue', textX: -14 });
     prem.add(uiImg(this, 42, -9, 'icon_diamond', 30));
-    button(this, bx, 500, 436, 78, 'MOCHILA E EQUIPAMENTOS', () => fadeTo(this, 'Bag'), { size: 23, title: true, skin: 'btn_long_wood' });
+    button(this, bx - 112, 500, 212, 78, 'MOCHILA', () => fadeTo(this, 'Bag'), { size: 23, title: true, sub: 'Equipamentos', skin: 'btn_wood' });
+    button(this, bx + 112, 500, 212, 78, 'FORJA', () => fadeTo(this, 'Forge'), { size: 25, title: true, sub: 'Encantar itens', skin: 'btn_bronze' });
     button(this, bx, 600, 306, 58, 'Trocar personagem', () => fadeTo(this, 'CharSelect'), { size: 21, skin: 'btn_dark' });
     if (Cloud.user) cloudBadge(this, 1042, 652);
     const nNew = CLASS_SKILLS[c.cls].filter(sk => sk.lvl <= c.level).length;
@@ -386,61 +388,45 @@ class HubScene extends Phaser.Scene {
 // ------------------------------------------------------------
 //  MOCHILA / EQUIPAMENTOS
 // ------------------------------------------------------------
-function statsLine(inst) {
-  const st = itemStats(inst), parts = [];
+function statsLine(inst, c) {
+  const st = itemStats(inst, c), parts = [];
   if (st.atk) parts.push(`ATQ +${st.atk}`); if (st.def) parts.push(`DEF +${st.def}`);
   if (st.hp) parts.push(`VIDA +${st.hp}`); if (st.crit) parts.push(`CRIT +${st.crit}%`);
   return parts.join('   ');
 }
 const TYPE_COLOR = { pesada: 0xc0392b, leve: 0x27ae60, magica: 0x8e44ad, any: 0xc9a227 };
 const TYPE_SLOT = { pesada: 'slot_red', leve: 'slot_green', magica: 'slot_purple', any: 'slot_gold' };
-// [moldura, ícone, o ícone já vem com moldura?]
+// [moldura, ícone, o ícone já vem com moldura?] (itens de rank usam GEAR_CLASSES: ícone da classe, moldura do rank)
 const ITEM_ICON = {
-  c_soulshot: ['slot_blue', 'icon_diamond'],
-  w_train_sword: [null, 'icon_sword_red', true], w_longsword: [null, 'icon_sword_red', true], w_thornblade: [null, 'icon_sword_red', true],
-  w_train_bow: ['slot_green', 'icon_bow'], w_recurve: ['slot_green', 'icon_bow2'], w_shadowbow: ['slot_green', 'icon_bow2'],
-  w_train_staff: [null, 'icon_staff', true], w_oakstaff: [null, 'icon_staff', true], w_rootstaff: [null, 'icon_staff', true],
-  a_chain: ['slot_red', 'icon_plate'], a_plate: ['slot_red', 'icon_plate'],
-  a_leather: ['slot_green', 'icon_leather'], a_hardleather: ['slot_green', 'icon_leather'],
-  a_robe: ['slot_purple', 'icon_robe'], a_arcane: ['slot_purple', 'icon_robe'],
-  j_ring_str: ['slot_gold', 'icon_ring'], j_moss_ring: ['slot_gold', 'icon_ring'], j_amulet_life: ['slot_gold', 'icon_amulet'],
-  j_earring: ['slot_gold', 'icon_earring'], s_enchant: ['slot_gold', 'icon_scroll'],
-  w_venomblade: ['slot_red', 'icon_sword_green'], w_reedbow: ['slot_green', 'icon_bow'], w_bogstaff: ['slot_purple', 'icon_staff'],
-  a_scalemail: ['slot_red', 'icon_shield'], a_toadhide: ['slot_green', 'icon_leather'], a_mirerobe: ['slot_purple', 'icon_robe'],
-  j_fang: ['slot_gold', 'icon_skull'],
-  w_crystalblade: ['slot_red', 'icon_sword_green'], w_prismbow: ['slot_green', 'icon_bow2'], w_geodestaff: [null, 'icon_staff', true],
-  a_golemplate: ['slot_red', 'icon_plate'], a_minervest: ['slot_green', 'icon_leather'], a_gemrobe: ['slot_purple', 'icon_robe'],
-  j_geode: ['slot_gold', 'icon_ring'],
-  w_sunsaber: [null, 'icon_sword_red', true], w_stingbow: ['slot_green', 'icon_bow'], w_pharaohstaff: ['slot_purple', 'icon_staff'],
-  a_sandplate: ['slot_red', 'icon_shield'], a_dunecloak: ['slot_green', 'icon_leather'], a_tombrobe: ['slot_purple', 'icon_robe'],
-  j_scarab: ['slot_gold', 'icon_amulet'],
-  w_frostbrand: ['slot_blue', 'icon_sword_green'], w_frostbow: ['slot_blue', 'icon_bow2'], w_icestaff: ['slot_blue', 'icon_staff'],
-  a_frostplate: ['slot_blue', 'icon_plate'], a_furcoat: ['slot_blue', 'icon_leather'], a_snowrobe: ['slot_blue', 'icon_robe'],
-  j_frostgem: ['slot_blue', 'icon_diamond'],
-  w_hellblade: [null, 'icon_sword_red', true], w_emberbow: ['slot_red', 'icon_bow'], w_demonstaff: ['slot_red', 'icon_staff'],
-  a_demonplate: ['slot_red', 'icon_shield'], a_ashcloak: ['slot_red', 'icon_leather'], a_flamerobe: ['slot_red', 'icon_robe'],
-  j_hellheart: ['slot_red', 'icon_amulet'],
-  w_voidblade: ['slot_purple', 'icon_sword_green'], w_eclipsebow: ['slot_purple', 'icon_bow2'], w_voidstaff: ['slot_purple', 'icon_staff'],
-  a_voidplate: ['slot_purple', 'icon_plate'], a_wraithcloak: ['slot_purple', 'icon_leather'], a_eclipserobe: ['slot_purple', 'icon_robe'],
-  j_voideye: ['slot_purple', 'icon_skull'],
+  c_soulshot: ['slot_blue', 'icon_diamond'], s_enchant: ['slot_gold', 'icon_scroll'], s_blessed: ['slot_blue', 'icon_scroll'],
+  c_potion: ['slot_red', 'icon_potion_red'],
 };
+// selo redondo com a letra do rank (C, B, A, S)
+function rankBadge(scene, x, y, r, size = 60) {
+  const c = scene.add.container(x, y);
+  const col = Phaser.Display.Color.HexStringToColor(r.color).color;
+  c.add(scene.add.circle(0, 0, size / 2, 0x16110c, 0.95).setStrokeStyle(Math.max(2, size * 0.07), col));
+  if (r.glow) { const g = scene.add.image(0, 0, 'fx_glow').setTint(r.glow).setScale(size / 90).setAlpha(0.45).setBlendMode('ADD'); c.addAt(g, 0); }
+  c.add(txt(scene, 0, -size * 0.04, r.id, size * 0.52, r.color, { origin: 0.5, title: true }));
+  c.add(txt(scene, 0, size * 0.33, 'RANK', Math.max(9, size * 0.15), '#d8ccb0', { origin: 0.5 }));
+  return c;
+}
 const TYPE_TXT = (t) => '#' + TYPE_COLOR[t].toString(16).padStart(6, '0');
 
 function itemIcon(scene, x, y, inst, size = 74) {
   const d = ITEMS[inst.id];
   const c = scene.add.container(x, y);
-  const [slot, icon, framed] = ITEM_ICON[inst.id] || [TYPE_SLOT[d.type], 'icon_bag'];
+  const rk = d.rank ? rankById(d.rank) : null;
+  const [slot, icon, framed] = ITEM_ICON[inst.id] || (d.gclass && !d.premium ? [rk.slot, GEAR_CLASSES[d.gclass].icon] : [TYPE_SLOT[d.type], 'icon_bag']);
   if (scene.textures.exists('pi_' + inst.id)) { const im = scene.add.image(0, 0, 'pi_' + inst.id); im.setScale(size / im.width); c.add(im); } // ícone da Loja Premium
   else if (framed) c.add(uiImg(scene, 0, 0, icon, size));
   else { c.add(uiImg(scene, 0, 0, slot || TYPE_SLOT[d.type], size)); c.add(uiImg(scene, 0, 0, icon, size * 0.72)); }
   if (inst.plus) c.add(txt(scene, size / 2 - 4, -size / 2 + 2, '+' + inst.plus, 17, COL.goldTxt, { origin: [1, 0] }));
   if ((inst.qty || 1) > 1) c.add(txt(scene, size / 2 - 5, size / 2 - 4, 'x' + inst.qty, 17, '#ffffff', { origin: [1, 1] }));
-  // borda colorida pela raridade (azul = Raro, roxo = Épico)
-  const rr = inst.rarity && RARITY[inst.rarity];
-  if (rr && rr.glow) {
-    const g = scene.add.graphics().lineStyle(4, rr.glow, 0.95).strokeRoundedRect(-size / 2 + 3, -size / 2 + 3, size - 6, size - 6, 10);
-    c.addAt(g, 0); c.add(scene.add.graphics().lineStyle(2, 0xffffff, 0.5).strokeRoundedRect(-size / 2 + 5, -size / 2 + 5, size - 10, size - 10, 8));
-    if (inst.rarity === 'epico') { const st = uiImg(scene, -size / 2 + 12, -size / 2 + 12, 'star', 20); c.add(st); }
+  // letra do rank no canto e borda na cor do rank (B azul, A roxo, S dourado)
+  if (rk) {
+    if (rk.glow) c.addAt(scene.add.graphics().lineStyle(4, rk.glow, 0.95).strokeRoundedRect(-size / 2 + 3, -size / 2 + 3, size - 6, size - 6, 10), 0);
+    c.add(txt(scene, -size / 2 + 6, -size / 2 + 2, rk.id, Math.round(size * 0.25), rk.color, { origin: [0, 0], title: true }));
   }
   return c;
 }
@@ -508,9 +494,9 @@ class BagScene extends Phaser.Scene {
     const it = this.sel.inst, d = ITEMS[it.id];
     L(itemIcon(this, 1095, 140, it, 90));
     L(txt(this, 1095, 200, itemLabel(it), 22, itemColor(it), { origin: [0.5, 0], align: 'center', wrap: 300, title: true }));
-    if (it.rarity) L(txt(this, 1095, 240, RARITY[it.rarity].name, 16, itemColor(it), { origin: [0.5, 0] }));
-    L(txt(this, 1095, 266, `${SLOT_LABEL[d.slot]} • ${GEAR_TYPE_LABEL[d.type]}${d.lvl > 1 ? ' • Nv.' + d.lvl : ''}`, 17, '#' + TYPE_COLOR[d.type].toString(16).padStart(6, '0'), { origin: [0.5, 0] }));
-    L(txt(this, 1095, 292, d.info || statsLine(it) + (d.look ? '\n' + d.look : ''), 18, COL.text, { origin: [0.5, 0], align: 'center', wrap: 290, bold: false }));
+    if (d.premium && d.gclass) L(txt(this, 1095, 240, `Premium • acompanha seu Rank ${rankOf(c.level).id}`, 15, '#ffb347', { origin: [0.5, 0] }));
+    L(txt(this, 1095, 266, `${SLOT_LABEL[d.slot]} • ${GEAR_TYPE_LABEL[d.type]}${d.rank ? ' • Nv.' + d.lvl + '+' : d.lvl > 1 ? ' • Nv.' + d.lvl : ''}`, 17, '#' + TYPE_COLOR[d.type].toString(16).padStart(6, '0'), { origin: [0.5, 0] }));
+    L(txt(this, 1095, 292, d.info || statsLine(it, c) + (d.look ? '\n' + d.look : ''), 18, COL.text, { origin: [0.5, 0], align: 'center', wrap: 290, bold: false }));
     const ce = canEquip(c, it);
     let by = 430;
     if (this.sel.equipped) {
@@ -519,9 +505,7 @@ class BagScene extends Phaser.Scene {
         c.bag.push(it); c.equip[this.sel.equipped] = null; Save.write(); this.sel = null; this.draw();
       }, { size: 20 }));
       by += 64;
-      const scroll = c.bag.find(b => b.id === 's_enchant'), blessed = c.bag.find(b => b.id === 's_blessed');
-      L(button(this, 1095, by, 260, 52, `Encantar (${c.bag.filter(b => b.id === 's_enchant').length} 📜)`, () => this.enchant(it, scroll), { size: 19, disabled: !scroll || it.plus >= 10, onLocked: () => toast(this, it.plus >= 10 ? 'Encantamento máximo (+10)' : 'Compre Pergaminhos na Loja', COL.red) }));
-      if (blessed) { by += 60; L(button(this, 1095, by, 260, 52, `Abençoado 100% (${c.bag.filter(b => b.id === 's_blessed').length})`, () => this.enchant(it, blessed, true), { size: 18, skin: 'btn_blue', disabled: it.plus >= 10, onLocked: () => toast(this, 'Encantamento máximo (+10)', COL.red) })); }
+      L(button(this, 1095, by, 260, 52, 'Levar à Forja', () => fadeTo(this, 'Forge', { uid: it.uid }), { size: 19, skin: 'btn_bronze' }));
     } else if (d.slot === 'consumivel') {
       if (d.use === 'bag') {
         L(button(this, 1095, by, 260, 52, 'Usar', () => this.useItem(it), { size: 20, skin: 'btn_green' }));
@@ -537,7 +521,7 @@ class BagScene extends Phaser.Scene {
       by += 64;
     }
     if (!this.sel.equipped) {
-      const val = Math.floor(d.price / 4 * (RARITY[it.rarity || 'comum'] || RARITY.comum).mul);
+      const val = Math.floor(d.price / 4 * (1 + (it.plus || 0) * 0.15));
       L(button(this, 1095, by, 260, 52, `Vender (🪙 ${val})`, () => {
         c.bag.splice(c.bag.indexOf(it), 1); c.gold += val; Save.write(); Sfx.coin(); this.sel = null; this.draw();
       }, { size: 19 }));
@@ -551,14 +535,6 @@ class BagScene extends Phaser.Scene {
     takeItem(c, it.id); if (!c.bag.includes(it)) this.sel = null;
     Save.write(); this.draw();
   }
-  enchant(it, scroll, blessed) {
-    const c = this.c;
-    const chance = blessed ? 100 : ([100, 100, 100, 80, 65, 50, 40, 30, 20, 10][it.plus] ?? 5);
-    c.bag.splice(c.bag.indexOf(scroll), 1);
-    if (Math.random() * 100 < chance) { it.plus++; Sfx.win(); toast(this, `Sucesso! ${itemLabel(it)}`, COL.green); }
-    else { Sfx.lose(); toast(this, `Falhou (chance ${chance}%). O item não foi perdido.`, COL.red); }
-    Save.write(); this.draw();
-  }
 }
 
 // ------------------------------------------------------------
@@ -569,7 +545,7 @@ class ShopScene extends Phaser.Scene {
   create() {
     Music.play('town');
     this.cameras.main.fadeIn(200);
-    this.c = Save.cur(); this.tab = 'arma';
+    this.c = Save.cur(); this.tab = 'arma'; this.rank = rankOf(this.c.level).id;
     bgForest(this, 0.3);
     txt(this, W / 2, 40, 'Loja', 46, '#f2c766', { origin: 0.5, title: true }).setStroke('#3a2208', 7);
     this.add.image(W - 118, 42, 'ui_counter_coin').setScale(0.62);
@@ -592,21 +568,32 @@ class ShopScene extends Phaser.Scene {
       b.setSkin(id === this.tab ? 'tab_sel' : 'tab_dark');
       b.label.setColor(id === this.tab ? '#f6e7c1' : '#b9ae95');
     }
-    const list = Object.entries(ITEMS).filter(([, d]) => d.shop && (d.slot === this.tab || (this.tab === 'pergaminho' && d.slot === 'consumivel')));
+    const list = Object.entries(ITEMS).filter(([, d]) => d.shop && (d.slot === this.tab || (this.tab === 'pergaminho' && d.slot === 'consumivel')) && (!d.rank || d.rank === this.rank));
     const L = (o) => { this.layer.add(o); return o; };
+    if (this.tab !== 'pergaminho') { // botões de rank
+      const myR = rankOf(c.level);
+      L(txt(this, 300, 168, 'Rank:', 22, COL.goldTxt, { origin: [1, 0.5], title: true }));
+      RANKS.forEach((r, i) => {
+        const b = L(button(this, 360 + i * 120, 168, 104, 46, r.id, () => { this.rank = r.id; this.draw(); }, { size: 24, title: true, skin: r.id === this.rank ? 'tab_sel' : 'tab_dark' }));
+        b.label.setColor(r.color);
+      });
+      L(txt(this, 860, 168, `Seu rank: ${myR.id} (nível ${c.level})`, 18, myR.color, { origin: [0, 0.5] }));
+    }
+    const y0 = this.tab === 'pergaminho' ? 172 : 222;
     list.forEach(([id, d], i) => {
-      const x = 78 + (i % 3) * 400, y = 172 + Math.floor(i / 3) * 222, w = 372, h = 200;
+      const x = 78 + (i % 3) * 400, y = y0 + Math.floor(i / 3) * 222, w = 372, h = 200;
       const mine = d.type === 'any' || d.type === myType;
       L(ui(this, x, y, mine ? 'panel_parch2' : 'panel_header', w, h));
       const ink = mine ? '#3b2510' : '#f3e2b8';
       L(itemIcon(this, x + 66, y + 66, { id, plus: 0 }, 84));
-      L(txt(this, x + 122, y + 26, d.name, 20, ink, { wrap: 236, title: true, stroke: mine ? 0 : 3 }));
+      L(txt(this, x + 122, y + 26, d.name, d.name.length > 18 ? 17 : 20, ink, { wrap: 236, title: true, stroke: mine ? 0 : 3 }));
       if (d.info) L(txt(this, x + 122, d.name.length > 16 ? y + 78 : y + 58, d.info, 15, '#5a4128', { wrap: 232, bold: false, stroke: 0 })); // consumíveis: texto ao lado do ícone
       else {
-        L(txt(this, x + 122, y + 82, `${GEAR_TYPE_LABEL[d.type]}${d.lvl > 1 ? ' • Nv.' + d.lvl : ''}`, 16, TYPE_TXT(d.type), { stroke: mine ? 0 : 3 }));
+        L(txt(this, x + 122, y + 82, `${GEAR_TYPE_LABEL[d.type]}${d.lvl > 1 ? ' • Nv.' + d.lvl + '+' : ''}`, 16, TYPE_TXT(d.type), { stroke: mine ? 0 : 3 }));
         L(txt(this, x + 26, y + 112, statsLine({ id, plus: 0 }), 15, mine ? '#5a4128' : '#cfc3a6', { wrap: 330, bold: false, stroke: 0 }));
       }
-      if (!mine) L(txt(this, x + w - 28, y + 112, 'Outra classe', 15, '#ff6b5e', { origin: [1, 0], stroke: 3 }));
+      if (!mine) L(txt(this, x + w - 24, y + 131, 'Outra classe', 15, '#ff6b5e', { origin: [1, 0.5], stroke: 3 }));
+      else if (d.lvl > c.level) L(txt(this, x + w - 24, y + 131, `Precisa nível ${d.lvl}`, 15, '#ff6b5e', { origin: [1, 0.5], stroke: 3 }));
       const buy = L(button(this, x + w / 2, y + h - 34, 214, 50, 'Comprar', () => {
         if (c.gold < d.price) return toast(this, 'Ouro insuficiente', COL.red);
         if (isStack(id) ? !addItem(c, id, { qty: d.shopQty || 1 }) : c.bag.length >= bagCap(c)) return toast(this, 'Mochila cheia', COL.red);
@@ -710,7 +697,7 @@ function grantPremium(c, e) {
   const ids = e.bundle || [e.id];
   for (const id of ids) {
     const d = ITEMS[id];
-    if (d.premium) addItem(c, id, { rarity: 'epico', plus: 3 });
+    if (d.premium) addItem(c, id, { plus: 3 });
     else addItem(c, id, { qty: e.qty || 1 });
   }
 }
@@ -759,7 +746,7 @@ class PremiumScene extends Phaser.Scene {
       const d = ITEMS[e.id];
       L(ui(this, x - cw / 2 + 8, y - ch / 2, 'panel_parch', cw - 16, ch));
       const name = e.name || (d ? d.name : e.id);
-      const sub = e.info || (d && (d.info || (d.premium ? statsLine({ id: e.id, plus: 3, rarity: 'epico' }) + (d.look ? '\n' + d.look : '') : ''))) || '';
+      const sub = e.info || (d && (d.info || (d.premium ? statsLine({ id: e.id, plus: 3 }) + (d.look ? '\n' + d.look : '') : ''))) || '';
       const owned = e.service ? `Mochila: ${bagCap(c)}/${BAG_MAX}` : (d && d.slot === 'consumivel' ? `Você tem: ${countItem(c, e.id)}` : '');
       const maxed = e.service && bagCap(c) >= BAG_MAX;
       const icon = (ix, iy, sz) => { const im = L(this.add.image(ix, iy, 'pi_' + (e.icon || e.id))); im.setScale(sz / im.width); return im; };

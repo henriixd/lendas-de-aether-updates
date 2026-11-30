@@ -23,7 +23,7 @@ const Save = {
   },
   createAccount(nick) { this.data.account = { nick, diamonds: 0, created: Date.now() }; this.write(); },
   newUid() { this.data.uid = (this.data.uid || 1) + 1; return 'i' + this.data.uid; },
-  makeItem(id, rarity = 'comum') { const it = { uid: this.newUid(), id, plus: 0 }; if (rarity !== 'comum') it.rarity = rarity; return it; },
+  makeItem(id) { return { uid: this.newUid(), id, plus: 0, mods: [] }; },
 
   createChar(name, cls, gender) {
     if (this.data.chars.length >= MAX_CHARS) return null;
@@ -33,6 +33,7 @@ const Save = {
       equip: { arma: this.makeItem(w), armadura: this.makeItem(a), joia: null },
       bag: [this.makeItem('s_enchant')],
       progress: { forest: 0 }, // fases concluídas por área
+      ranked: 1, // itens já no sistema de ranks
     };
     this.data.chars.push(c); this.data.current = c.id; this.write(); return c;
   },
@@ -41,29 +42,55 @@ const Save = {
     if (this.data.current === id) this.data.current = null;
     this.write();
   },
-  cur() { return this.data.chars.find(c => c.id === this.data.current) || null; },
+  cur() { const c = this.data.chars.find(c => c.id === this.data.current) || null; if (c && !c.ranked) migrateRanks(c); return c; },
   select(id) { this.data.current = id; this.write(); },
 };
 
+// Converte os itens de antes dos ranks (v0.6.3): cada item antigo vira a classe + rank equivalente,
+// mantendo o encantamento. A raridade (Comum/Raro/Épico) deixou de existir.
+function migrateRanks(c) {
+  const fix = (it) => {
+    if (!it) return it;
+    delete it.rarity;
+    if (!it.mods) it.mods = [];
+    const o = OLD_ITEMS[it.id]; if (o) it.id = gearId(o[0], o[1]);
+    return ITEMS[it.id] ? it : null;
+  };
+  for (const k of ['arma', 'armadura', 'joia']) c.equip[k] = fix(c.equip[k]);
+  c.bag = c.bag.map(fix).filter(Boolean);
+  if (c.arena) c.arena.opps = null; // adversários são gerados de novo com os itens novos
+  c.ranked = 1;
+  Save.write();
+}
+// valores base do item: itens de rank têm valor fixo; os premium acompanham o rank de quem usa (+10%)
+function itemBase(inst, c) {
+  const d = ITEMS[inst.id];
+  if (d.premium && d.gclass) {
+    const r = rankOf((c || Save.cur() || { level: 1 }).level).id, b = GEAR_CLASSES[d.gclass].ranks[r], out = {};
+    for (const k in b) out[k] = k === 'crit' ? b[k] + 1 : Math.round(b[k] * 1.1);
+    return out;
+  }
+  return d;
+}
 // Atributos de um item considerando o encantamento (+12% por nível, mínimo +1)
-function itemStats(inst) {
-  const d = ITEMS[inst.id]; const out = {};
+function itemStats(inst, c) {
+  const d = itemBase(inst, c), out = {};
   for (const k of ['hp', 'atk', 'def', 'crit']) {
     if (!d[k]) continue;
-    const base = Math.round(d[k] * (RARITY[inst.rarity || 'comum'] || RARITY.comum).mul * 10) / 10; // raridade multiplica o atributo
-    out[k] = Math.round((base + (inst.plus ? Math.max(inst.plus, d[k] * 0.12 * inst.plus) : 0)) * 10) / 10;
+    out[k] = Math.round((d[k] + (inst.plus ? Math.max(inst.plus, d[k] * 0.12 * inst.plus) : 0)) * 10) / 10;
     if (k !== 'crit') out[k] = Math.round(out[k]);
   }
   return out;
 }
+function itemRank(inst) { const d = ITEMS[inst.id]; return d.rank ? rankById(d.rank) : null; }
 function itemLabel(inst) { return ITEMS[inst.id].name + (inst.plus ? ' +' + inst.plus : ''); }
-function itemColor(inst) { return (RARITY[inst.rarity || 'comum'] || RARITY.comum).color; }
+function itemColor(inst) { const r = itemRank(inst); return r ? r.color : ITEMS[inst.id].premium ? '#ffb347' : '#e8dfc8'; }
 function canEquip(c, inst) {
   const d = ITEMS[inst.id];
   if (d.slot === 'pergaminho' || d.slot === 'consumivel') return { ok: false, why: 'Não equipável' };
   if (d.type !== 'any' && d.type !== CLASSES[c.cls].gearType)
     return { ok: false, why: `Só ${CLASSES[c.cls].name} pode usar ${GEAR_TYPE_LABEL[CLASSES[c.cls].gearType]}` };
-  if (c.level < d.lvl) return { ok: false, why: `Requer nível ${d.lvl}` };
+  if (c.level < d.lvl) return { ok: false, why: d.rank ? `Requer Rank ${d.rank} (nível ${d.lvl})` : `Requer nível ${d.lvl}` };
   return { ok: true };
 }
 
@@ -78,7 +105,7 @@ function charStats(c) {
   };
   for (const slot of ['arma', 'armadura', 'joia']) {
     const it = c.equip[slot]; if (!it) continue;
-    const st = itemStats(it); for (const key in st) s[key] += st[key];
+    const st = itemStats(it, c); for (const key in st) s[key] += st[key];
   }
   s.crit = Math.min(60, +s.crit.toFixed(1));
   return s;
@@ -111,7 +138,7 @@ function addItem(c, id, opts = {}) {
   let last = null;
   for (let i = 0; i < n; i++) {
     if (c.bag.length >= bagCap(c)) break;
-    const it = Save.makeItem(id, opts.rarity || 'comum'); if (opts.plus) it.plus = opts.plus;
+    const it = Save.makeItem(id); if (opts.plus) it.plus = opts.plus;
     c.bag.push(it); last = it;
   }
   return last;

@@ -1713,14 +1713,11 @@ class BattleScene extends Phaser.Scene {
     const drops = [];
     const isFinal = PHASES[this.areaId][this.phase - 1].boss.final;
     if (Math.random() < (isFinal && first ? 1 : 0.3 + (stars === 3 ? 0.15 : 0))) {
-      const pool = Object.keys(ITEMS).filter(id => this.areaId === 'forest' ? ITEMS[id].drop === true : ITEMS[id].drop === this.areaId);
-      const own = pool.filter(id => ITEMS[id].type === this.k.gearType);
-      const id = isFinal && first && own.length ? Phaser.Utils.Array.GetRandom(own) : Phaser.Utils.Array.GetRandom(pool);
-      drops.push([id, ITEMS[id].slot === 'pergaminho' ? 'comum' : rollRarity((stars === 3 ? 0.05 : 0) + (isFinal ? 0.08 : 0))]);
+      drops.push([rollGear(AREA_RANK[this.areaId] || 'C', this.k.gearType, isFinal && first ? 1 : 0.6)]);
     }
-    if (Math.random() < 0.35) drops.push(['s_enchant', 'comum']);
+    if (Math.random() < 0.35) drops.push(['s_enchant']);
     const got = [];
-    for (const [id, r] of drops) if (c.bag.length < bagCap(c)) { const it = Save.makeItem(id, r); c.bag.push(it); got.push(it); }
+    for (const [id] of drops) if (c.bag.length < bagCap(c)) { const it = Save.makeItem(id); c.bag.push(it); got.push(it); }
     Save.write();
     Sfx.win();
     if (ups) this.time.delayedCall(900, () => Sfx.play('levelup', 0.8, 0));
@@ -1753,8 +1750,7 @@ class BattleScene extends Phaser.Scene {
       L(txt(this, W / 2, y + 30, `Nível ${c.level} • EXP ${c.xp}/${need}`, 17, COL.dim, { origin: 0.5 })); y += 64;
       if (!got.length) L(txt(this, W / 2, y, 'Nenhum item desta vez', 19, COL.dim, { origin: 0.5 }));
       else got.forEach((it, k) => {
-        const tag = it.rarity ? ` (${RARITY[it.rarity].name})` : '';
-        L(txt(this, W / 2, y + k * 28, `Item: ${ITEMS[it.id].name}${tag}`, 19, itemColor(it), { origin: 0.5 }));
+        L(txt(this, W / 2, y + k * 28, `Item: ${ITEMS[it.id].name}`, 19, itemColor(it), { origin: 0.5 }));
       });
       const next = this.phase < 10;
       const goNext = () => fadeTo(this, 'Battle', { area: this.areaId, phase: this.phase + 1 });
