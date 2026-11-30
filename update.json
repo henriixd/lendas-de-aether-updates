@@ -1,7 +1,7 @@
 {
- "build": 23,
- "version": "0.6.6",
+ "build": 24,
+ "version": "0.6.7",
  "minNative": 2,
- "notes": "Arena: os lutadores não se atravessam mais andando! Para passar pelo adversário, pule por cima ou use o desvio (rolamento, teleporte, salto).",
+ "notes": "Arena: seus golpes não somem mais! Se o adversário rolar para as suas costas, o golpe vira para ele; apanhar no meio do golpe não cancela mais o seu ataque (troca de golpes).",
  "mandatory": true
 }

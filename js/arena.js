@@ -71,6 +71,8 @@ function fighterInfo(c) {
 const RIVAL_RANGE = { warrior: [0, 120], hunter: [360, 680], mage: [320, 600] };
 // corpo sólido na Arena: distância mínima entre os dois e altura em que um passa por cima do outro
 const ARENA_BODY_W = 110, ARENA_BODY_H = 80;
+// depois de levar um golpe, fica invencível só por um instante (antes 350 ms engolia o 2º golpe do combo)
+const PVP_HIT_INV = 180;
 const ARENA_PASS = new Set(['roll', 'airdash', 'bash', 'teleport', 'leap']); // desvios atravessam; Investida/Escudada não
 class Rival {
   constructor(scene, info, x, mode) {
@@ -382,7 +384,7 @@ class Rival {
     if (!opt.noBlock && this.guardBlocks(opt.srcX ?? s.p.x)) { this.reflect(Math.max(1, Math.round(dmg * PVP_DMG * SKILL3.warrior.reflect)), opt.key); return; }
     if (this.inv > 0) return;
     const taken = Math.max(1, Math.round(dmg * PVP_DMG * (this.k.dmgTaken || 1) * (1 - this.st.def / (this.st.def + 150))));
-    this.hp -= taken; this.inv = 350; this.mp = Math.min(100, this.mp + 4);
+    this.hp -= taken; this.inv = PVP_HIT_INV; this.mp = Math.min(100, this.mp + 4);
     this.showHurt(taken, crit, Math.sign(this.x - s.p.x) || 1, knock, opt.stagger);
     if (this.hp <= 0) { this.hp = 0; s.finish('win'); }
   }
@@ -399,7 +401,7 @@ class Rival {
     this.spr.setTintFill(0xffffff); s.time.delayedCall(70, () => { if (this.spr.active) { this.spr.clearTint(); if (this.frozen > 0) this.spr.setTint(0x9fdfff); } });
     s.burst(this.x - dir * 20, this.y - 110, 0xffe3a0, crit ? 10 : 5);
     if (this.mode === 'ai') this.kvx = dir * Math.min(520, knock * 9);
-    if (this.action !== 'special' && !this.dead) {
+    if (this.action !== 'special' && this.action !== 'attack' && !this.dead) { // troca de golpes: apanhar não cancela o golpe já começado
       if (this.dash) this.endDash();
       if (this.guard) this.endGuard();
       this.token++; this.action = 'hurt'; this.hurtAt = s.time.now; this.play('hurt', true);

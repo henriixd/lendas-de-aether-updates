@@ -806,6 +806,11 @@ class BattleScene extends Phaser.Scene {
     const hitMs = animFrameMs(cls, 'attack', cfg.hit);
     p.cancelAt = now + hitMs + 60;
     p.cd = Math.max(a.cooldown * 0.6, hitMs + 60);
+    // Arena: se o adversário passou para as costas (rolou por trás), o golpe vira para ele sozinho
+    if (this.pvp && this.rival && !this.rival.dead && a.kind === 'melee') {
+      const r = this.rival, dx = r.x - p.x;
+      if (Math.sign(dx) === -p.face && Math.abs(dx) < a.range + r.halfW && Math.abs(r.y - p.y) < 210) { p.face = Math.sign(dx); p.turn = p.face; }
+    }
     p.action = 'attack'; this.playAnim('attack', true);
     const face = p.face; p.atkFace = face;
     const mult = a.mult * (fin ? 1.45 : 1) * (ss ? SOULSHOT_MULT : 1);
@@ -1296,12 +1301,14 @@ class BattleScene extends Phaser.Scene {
     if (p.guard && !o.noBlock && this.guardBlocks(srcX)) { this.blockHit(dmg, o); return true; } // Muralha de Escudo
     if (p.inv > 0) return false;
     const taken = Math.max(1, Math.round(dmg * (this.k.dmgTaken || 1) * (1 - this.st.def / (this.st.def + 150))));
-    p.hp -= taken; p.inv = this.pvp ? 350 : 700; this.stats.dmg += taken;
+    p.hp -= taken; p.inv = this.pvp ? PVP_HIT_INV : 700; this.stats.dmg += taken;
     Sfx.hurt();
     this.floatText(p.x, p.y - 200, `-${taken}`, '#ff5a5a', 30);
     p.spr.setTint(0xff7070); this.time.delayedCall(160, () => p.spr.clearTint());
     if (srcX !== undefined) p.kvx = Math.sign(p.x - srcX || 1) * 520;
-    if (p.action !== 'special' && p.hp > 0) {
+    // na Arena, apanhar no meio do próprio golpe não cancela o golpe (os dois acertam: troca de golpes)
+    const trade = this.pvp && p.action === 'attack';
+    if (p.action !== 'special' && !trade && p.hp > 0) {
       if (p.dash) this.endDash();
       if (p.guard) this.endGuard();
       p.action = 'hurt'; p.hurtAt = this.time.now; p.actionToken = (p.actionToken || 0) + 1; this.playAnim('hurt', true);
