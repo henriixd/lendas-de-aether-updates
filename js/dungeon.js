@@ -10,18 +10,21 @@ function dungeonLevel(L) {
   const gphase = 6 + 2 * L;                                    // força dos monstros (mesma conta das fases)
   const ai = Math.min(AREAS.length - 1, Math.floor((gphase - 1) / 10));
   const area = AREAS[ai];
-  const waves = L < 10 ? 5 : L < 20 ? 6 : 7;
+  const waves = L < 10 ? 4 : L < 20 ? 5 : 6;   // a última é a do chefe
   // monstros da área (os que aparecem nas fases dela) + o chefe da fase 5 (ou o final, a cada 5 níveis)
   const types = [...new Set(PHASES[area.id].flatMap(ph => ph.screens.flat()))];
   const boss = PHASES[area.id][L % 5 === 0 ? 9 : 4].boss;
-  const perWave = (w) => Math.min(10, 2 + Math.floor(L / 4) + w);   // w = 1..waves
+  // cada onda: aguentar X segundos com monstros nascendo sem parar dos dois lados
+  const secs = (w) => 20 + 3 * (w - 1);                                        // 20 s, 23 s, 26 s...
+  const every = (w) => Math.max(0.32, 1.05 - L * 0.022 - w * 0.06);            // 1 monstro novo a cada X s
+  const maxAlive = (w) => Math.min(16, 8 + Math.floor(L / 3) + w);             // limite na tela ao mesmo tempo
   const rw = phaseRewards(Math.min(10, gphase - (area.tier || 0)), area.id);
   const recLvl = Math.max(DUNGEON_MIN_LVL, Math.min(60, Math.round(gphase * 0.85)));
   return {
     rank: L === DUNGEON_LEVELS ? 'S' : rankOf(recLvl).id,  // rank do equipamento da recompensa (o último nível dá Rank S)
-    L, gphase, area, waves, types, boss, perWave,
+    L, gphase, area, waves, types, boss, secs, every, maxAlive,
     recLvl: Math.max(DUNGEON_MIN_LVL, Math.min(60, Math.round(gphase * 0.85))),
-    total: Array.from({ length: waves }, (_, i) => perWave(i + 1)).reduce((a, b) => a + b, 0),
+    time: Array.from({ length: waves - 1 }, (_, i) => secs(i + 1)).reduce((a, b) => a + b, 0),
     gold: 200 + 90 * L + Math.round(rw.gold * 1.5),
     xp: Math.round(rw.xp * 1.6),
   };
@@ -69,7 +72,7 @@ class DungeonScene extends Phaser.Scene {
     txt(this, 1030, 182, `Recomendado: nível ${D.recLvl}   •   Você: ${c.level}`, 17, c.level >= D.recLvl ? '#7dff6a' : '#ffb36b', { origin: 0.5 });
     const names = D.types.map(t => MONSTERS[t].name);
     const lines = [
-      [`${D.waves} ondas  •  ${D.total} monstros`, COL.text],
+      [`${D.waves - 1} ondas de ${D.secs(1)}–${D.secs(D.waves - 1)} s + chefe`, COL.text],
       [`${names.slice(0, 2).join(', ')}${names.length > 2 ? ' e outros' : ''}`, COL.dim],
       [`Última onda: ${D.boss.name}`, '#ffb3b3'],
       [`Cenário: ${D.area.name}`, COL.dim],
@@ -83,7 +86,7 @@ class DungeonScene extends Phaser.Scene {
       ['Pergaminho + Soulshots ou Poção', COL.dim],
       [first ? `1ª vitória: +${GEM_REWARDS.dungeon} 💎` : 'Já vencido: dá para repetir', first ? '#9fe3ff' : COL.dim],
     ].forEach(([s, col], i) => txt(this, 840, 378 + i * 28, s, 17, col));
-    txt(this, 1030, 518, 'Entre as ondas: +15% de vida • até 3 poções', 15, COL.dim, { origin: 0.5 });
+    txt(this, 1030, 508, 'Monstros nascem sem parar: aguente o tempo!\nEntre as ondas: +15% de vida • até 3 poções', 15, COL.dim, { origin: 0.5, align: 'center' });
     button(this, 1030, 590, 300, 70, 'ENTRAR', () => fadeTo(this, 'DungeonBattle', { L: D.L }), { size: 30, title: true, skin: 'btn_buy_long' });
     txt(this, 410, 672, `Melhor: nível ${d.best}   •   Tentativas: ${d.runs}`, 17, COL.dim, { origin: 0.5 });
     button(this, 110, H - 40, 160, 52, '‹ Vila', () => fadeTo(this, 'Hub'), { size: 22, skin: 'btn_dark3' });
@@ -98,7 +101,7 @@ class DungeonBattleScene extends BattleScene {
     this.D = dungeonLevel(data.L || 1);
     this.areaId = this.D.area.id;
     this.phase = this.D.gphase - (this.D.area.tier || 0);   // força dos monstros (usada no spawnMonster)
-    this.wave = 0; this.queue = []; this.spawnT = 0; this.cleared = 0; this.dungeon = true;
+    this.wave = 0; this.waveT = 0; this.spawnT = 0; this.side = 1; this.cleared = 0; this.kills = 0; this.bossPhase = false; this.between = false; this.dungeon = true;
     this.hudTitle = `Masmorra • Nível ${this.D.L}`;
   }
   create() {
@@ -116,54 +119,80 @@ class DungeonBattleScene extends BattleScene {
     this.time.delayedCall(1600, () => this.nextWave());
   }
   banner(title, sub, color, hold) {
-    if (!this.wave && /Fase/.test(title)) return super.banner(`Masmorra — Nível ${this.D.L}`, `${this.D.waves} ondas • sobreviva!`, '#f2c766', hold);
+    if (!this.wave && /Fase/.test(title)) return super.banner(`Masmorra — Nível ${this.D.L}`, `Aguente as ondas e derrote o chefe!`, '#f2c766', hold);
     return super.banner(title, sub, color, hold);
   }
   nextWave() {
     if (this.state !== 'play') return;
     this.wave++;
-    const D = this.D, n = D.perWave(this.wave), last = this.wave === D.waves;
-    const list = [];
-    for (let i = 0; i < (last ? n - 1 : n); i++) list.push(Phaser.Utils.Array.GetRandom(D.types));
-    // os monstros entram alternando os lados, aos poucos (no máximo 6 vivos ao mesmo tempo)
-    this.queue = list.map((t, i) => ({ type: t, side: i % 2 ? -1 : 1 }));
-    if (last) this.queue.splice(Math.min(2, this.queue.length), 0, { type: D.boss.type, side: Math.random() < 0.5 ? -1 : 1, boss: D.boss });
-    this.spawnT = 0.2;
-    this.waveTxt.setText(`Onda ${this.wave}/${D.waves}`);
-    if (last) { Music.play('boss'); super.banner(`ÚLTIMA ONDA`, `${D.boss.name} chegou!`, '#ff6b6b'); }
-    else super.banner(`Onda ${this.wave}`, `${n} monstros • dos dois lados!`, '#f2c766', 900);
+    const D = this.D, last = this.wave === D.waves;
+    this.bossPhase = last; this.waveT = last ? 0 : D.secs(this.wave); this.spawnT = 0;
+    // começa com 2 monstros de cada lado
+    for (const sd of [-1, 1, -1, 1]) this.spawnSide(sd);
+    if (last) {
+      Music.play('boss'); this.spawnSide(Math.random() < 0.5 ? -1 : 1, D.boss);
+      super.banner('ÚLTIMA ONDA', `Derrote ${D.boss.name}!`, '#ff6b6b');
+    } else super.banner(`Onda ${this.wave}`, `Aguente ${this.waveT} segundos!`, '#f2c766', 900);
     Sfx.play('warn', 0.7);
+  }
+  // um monstro novo entrando por um lado da tela
+  spawnSide(side, boss) {
+    const D = this.D, type = boss ? boss.type : Phaser.Utils.Array.GetRandom(D.types);
+    const x = Phaser.Math.Clamp(this.p.x + side * Phaser.Math.Between(560, 660), 90, SEG - 90);
+    this.spawnMonster(type, x, boss || null);
+    const m = this.monsters[this.monsters.length - 1];
+    m.look = -side; m.state = 'enter';
+    this.dust(x, 5);
   }
   update(time, delta) {
     super.update(time, delta);
-    if (this.state !== 'play' || !this.queue.length) return;
-    this.spawnT -= delta / 1000;
+    if (this.state !== 'play' || !this.wave || this.between) return;
+    const D = this.D, dt = delta / 1000;
     const alive = this.monsters.filter(m => m.hp > 0).length;
-    if (this.spawnT <= 0 && alive < 6) {
-      const q = this.queue.shift();
-      const x = Phaser.Math.Clamp(this.p.x + q.side * Phaser.Math.Between(540, 640), 90, SEG - 90);
-      this.spawnMonster(q.type, x, q.boss || null);
-      const m = this.monsters[this.monsters.length - 1];
-      m.look = -q.side; m.state = 'enter';
-      this.spawnT = q.boss ? 1.2 : 0.65;
-      this.dust(x, 5);
+    this.spawnT -= dt;
+    if (this.spawnT <= 0 && alive < D.maxAlive(this.wave)) {
+      this.side = -this.side; this.spawnSide(this.side);
+      this.spawnT = D.every(this.wave) * (this.bossPhase ? 1.6 : 1);
     }
+    if (this.bossPhase) { this.waveTxt.setText(`Onda final • derrote o chefe!`); return; }
+    this.waveT -= dt;
+    this.waveTxt.setText(`Onda ${this.wave}/${D.waves}  •  ${Math.max(0, Math.ceil(this.waveT))} s`);
+    this.waveTxt.setColor(this.waveT <= 5 ? '#7dff6a' : '#f3e2b8');
+    if (this.waveT <= 0) this.waveDone();
   }
-  // todos os monstros vivos morreram
-  segmentCleared() {
-    if (this.state !== 'play') return;
-    if (this.queue.length) return; // ainda tem monstro para entrar nesta onda
+  // o tempo da onda acabou: os monstros que sobraram são derrubados
+  waveDone() {
+    this.between = true;
     this.cleared = this.wave;
     const d = dungeonData(this.ch); d.bestWave[this.D.L] = Math.max(d.bestWave[this.D.L] || 0, this.wave);
-    if (this.wave >= this.D.waves) return this.victory();
-    // pausa entre ondas: recupera 15% da vida
+    this.sweep();
     const p = this.p, heal = Math.round(p.maxHp * 0.15);
     p.hp = Math.min(p.maxHp, p.hp + heal);
     this.floatText(p.x, p.y - 200, `+${heal}`, '#7dff6a', 28);
     Sfx.play('levelup', 0.5, 0);
-    super.banner(`Onda ${this.wave} vencida!`, 'Prepare-se…', '#7dff6a', 900);
-    this.time.delayedCall(2600, () => this.nextWave());
+    super.banner(`Você aguentou a onda ${this.wave}!`, 'Prepare-se…', '#7dff6a', 900);
+    this.waveTxt.setText(`Onda ${this.wave}/${this.D.waves}  •  ✔`);
+    this.time.delayedCall(3000, () => { this.between = false; this.nextWave(); });
   }
+  // derruba todos os monstros na tela (fim de onda / chefe derrotado)
+  sweep() {
+    if (typeof FX !== 'undefined' && FX.ok(this)) FX.magicImpact(this, this.p.x, this.p.y - 100, 0xffe08a, true);
+    this.cameras.main.shake(250, 0.006);
+    for (const m of [...this.monsters]) if (m.hp > 0) { m.hp = 0; this.killMonster(m); }
+  }
+  killMonster(m) {
+    this.kills++;
+    const boss = m.boss;
+    super.killMonster(m);
+    if (boss && this.bossPhase && this.state === 'play') { // chefe derrotado: fim da Masmorra
+      this.bossPhase = false; this.between = true; this.cleared = this.wave;
+      const d = dungeonData(this.ch); d.bestWave[this.D.L] = this.wave;
+      this.sweep();
+      this.time.delayedCall(900, () => this.victory());
+    }
+  }
+  // monstros acabarem não termina a onda (quem termina é o relógio)
+  segmentCleared() {}
   nextSegment() {}
   // monstros da Masmorra: 20% mais vida e 15% mais dano que na Aventura
   spawnMonster(type, x, boss, opt) {
@@ -209,7 +238,7 @@ class DungeonBattleScene extends BattleScene {
   }
   defeat() {
     // derrota: o personagem cai (mesma animação da Aventura), mas o painel é o da Masmorra
-    this.queue = [];
+    this.between = true;
     const tm = this.time, orig = tm.delayedCall;
     const r = this.rewards(false);
     tm.delayedCall = function (ms, fn, a, ctx) { return orig.call(tm, ms, ms === 800 ? () => this.scene.endPanel(false, r) : fn, a, ctx); };
@@ -220,7 +249,7 @@ class DungeonBattleScene extends BattleScene {
     L(this.add.rectangle(W / 2, H / 2, W, H, win ? 0x000000 : 0x200000, 0.6));
     L(panel(this, W / 2 - 340, 80, 680, 540, 0.95));
     L(txt(this, W / 2, 122, win ? 'MASMORRA VENCIDA!' : 'VOCÊ CAIU NA MASMORRA', 40, win ? COL.goldTxt : COL.red, { origin: 0.5, title: true }));
-    L(txt(this, W / 2, 166, `Nível ${D.L} • ondas vencidas ${this.cleared}/${D.waves}`, 20, COL.dim, { origin: 0.5 }));
+    L(txt(this, W / 2, 166, `Nível ${D.L} • ondas ${this.cleared}/${D.waves} • ${this.kills} monstros derrotados`, 20, COL.dim, { origin: 0.5 }));
     let y = 220;
     L(txt(this, W / 2, y, `+${r.xp} EXP${r.xpBuff ? ' (x2)' : ''}      +${r.gold} 🪙`, 28, COL.text, { origin: 0.5 }));
     const gT = L(txt(this, W / 2 + 250, y, '', 24, '#9fe3ff', { origin: [0, 0.5] }));
