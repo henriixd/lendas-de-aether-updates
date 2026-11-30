@@ -4,7 +4,7 @@
 // ============================================================
 
 const GAME_TITLE = 'Lendas de Eldrin'; // nome do jogo (até a v0.5.8 era 'Lendas de Aether')
-const GAME_VERSION = '0.6.4'; // tools/make_update.py atualiza sozinho
+const GAME_VERSION = '0.6.5'; // tools/make_update.py atualiza sozinho
 const SOULSHOT_MULT = 1.25; // Soulshot: +25% de dano no ataque básico (gasta 1 por ataque)
 const DASH_COOLDOWN = 4000; // ms entre um desvio (Espaço) e outro — vale para todas as classes
 const W = 1280, H = 720, GROUND_Y = 590;
@@ -94,7 +94,7 @@ const PREMIUM_SHOP = {
     { id: 'p_stormbow', gems: 120, cls: 'hunter' }, { id: 'p_shadowcloak', gems: 140, cls: 'hunter' },
     { id: 'p_starstaff', gems: 120, cls: 'mage' }, { id: 'p_archrobe', gems: 140, cls: 'mage' },
     { id: 'p_phoenixamulet', gems: 100 },
-  ],
+  ], // a Loja Premium mostra estes no rank escolhido (premiumId + PREMIUM_RANK_GEMS)
   items: [
     { id: 'c_potion', gems: 15, qty: 3, name: '3 Poções de Vida' },
     { id: 'c_phoenix', gems: 40 },
@@ -171,6 +171,18 @@ for (const [g, gc] of Object.entries(GEAR_CLASSES)) for (const r of RANKS) {
     price: Math.round(RANK_PRICE[r.id] * (gc.slot === 'joia' ? 0.7 : 1)), shop: true, ...gc.ranks[r.id] };
 }
 function gearId(g, rank) { return `g_${g}_${rank}`; }
+// ---------- itens PREMIUM (diamantes) por rank: p_dragonblade = Rank C, p_dragonblade_B / _A / _S
+// valor = o da classe no mesmo rank +10% (crítico +1); visual e brilho iguais em todos os ranks
+const PREMIUM_RANK_GEMS = { C: 1, B: 2, A: 3, S: 4.5 }; // multiplicador do preço em diamantes
+function premiumId(base, rank) { return rank === 'C' ? base : `${base}_${rank}`; }
+for (const base of Object.keys(ITEMS).filter(id => ITEMS[id].premium && ITEMS[id].gclass)) {
+  const t = ITEMS[base], gc = GEAR_CLASSES[t.gclass];
+  for (const r of RANKS) {
+    const st = {}; for (const [k, v] of Object.entries(gc.ranks[r.id])) st[k] = k === 'crit' ? v + 1 : Math.round(v * 1.1);
+    const { hp, atk, def, crit, ...rest } = t;
+    ITEMS[premiumId(base, r.id)] = { ...rest, ...st, name: `${t.name} Rank ${r.id}`, rank: r.id, lvl: r.min, pbase: base, price: Math.round(t.price * PREMIUM_RANK_GEMS[r.id]) };
+  }
+}
 // rank dos itens que caem em cada área (Floresta/Pântano/Cavernas = C, Deserto/Picos = B, Cidadela/Abismo = A)
 const AREA_RANK = { forest: 'C', swamp: 'C', caves: 'C', desert: 'B', peaks: 'B', citadel: 'A', abyss: 'A' };
 // sorteia um item de rank: own = chance de ser da classe do herói (arma/armadura do tipo dele)

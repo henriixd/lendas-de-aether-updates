@@ -1,7 +1,7 @@
 {
- "build": 21,
- "version": "0.6.4",
+ "build": 22,
+ "version": "0.6.5",
  "minNative": 2,
- "notes": "Masmorra mais difícil: cada onda agora é por tempo! Aguente 20 segundos ou mais com monstros nascendo sem parar dos dois lados. Na última onda, derrote o chefe.",
+ "notes": "Venda vários itens de uma vez na Mochila! Loja Premium agora tem equipamentos separados por Rank (C, B, A e S). Quem já tinha item premium ganhou a versão do seu rank atual.",
  "mandatory": true
 }

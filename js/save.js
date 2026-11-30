@@ -33,7 +33,7 @@ const Save = {
       equip: { arma: this.makeItem(w), armadura: this.makeItem(a), joia: null },
       bag: [this.makeItem('s_enchant')],
       progress: { forest: 0 }, // fases concluídas por área
-      ranked: 1, // itens já no sistema de ranks
+      ranked: 2, ranked2Done: 1, // itens já no sistema de ranks
     };
     this.data.chars.push(c); this.data.current = c.id; this.write(); return c;
   },
@@ -42,7 +42,7 @@ const Save = {
     if (this.data.current === id) this.data.current = null;
     this.write();
   },
-  cur() { const c = this.data.chars.find(c => c.id === this.data.current) || null; if (c && !c.ranked) migrateRanks(c); return c; },
+  cur() { const c = this.data.chars.find(c => c.id === this.data.current) || null; if (c && (c.ranked || 0) < 2) migrateRanks(c); return c; },
   select(id) { this.data.current = id; this.write(); },
 };
 
@@ -56,31 +56,33 @@ function migrateRanks(c) {
     const o = OLD_ITEMS[it.id]; if (o) it.id = gearId(o[0], o[1]);
     return ITEMS[it.id] ? it : null;
   };
-  for (const k of ['arma', 'armadura', 'joia']) c.equip[k] = fix(c.equip[k]);
-  c.bag = c.bag.map(fix).filter(Boolean);
+  // v0.6.5: o premium que acompanhava o rank vira o premium do rank atual do herói
+  const r = rankOf(c.level).id;
+  const prem = (it) => { if (it && ITEMS[it.id] && ITEMS[it.id].premium && ITEMS[it.id].rank === 'C' && !c.ranked2Done) it.id = premiumId(ITEMS[it.id].pbase, r); return it; };
+  for (const k of ['arma', 'armadura', 'joia']) c.equip[k] = prem(fix(c.equip[k]));
+  c.bag = c.bag.map(fix).filter(Boolean).map(prem);
+  c.ranked2Done = 1;
   if (c.arena) c.arena.opps = null; // adversários são gerados de novo com os itens novos
-  c.ranked = 1;
+  c.ranked = 2;
   Save.write();
 }
-// valores base do item: itens de rank têm valor fixo; os premium acompanham o rank de quem usa (+10%)
-function itemBase(inst, c) {
-  const d = ITEMS[inst.id];
-  if (d.premium && d.gclass) {
-    const r = rankOf((c || Save.cur() || { level: 1 }).level).id, b = GEAR_CLASSES[d.gclass].ranks[r], out = {};
-    for (const k in b) out[k] = k === 'crit' ? b[k] + 1 : Math.round(b[k] * 1.1);
-    return out;
-  }
-  return d;
-}
+// valores base do item (itens de rank e premium têm valor fixo por rank)
+function itemBase(inst) { return ITEMS[inst.id]; }
 // Atributos de um item considerando o encantamento (+12% por nível, mínimo +1)
 function itemStats(inst, c) {
-  const d = itemBase(inst, c), out = {};
+  const d = itemBase(inst), out = {};
   for (const k of ['hp', 'atk', 'def', 'crit']) {
     if (!d[k]) continue;
     out[k] = Math.round((d[k] + (inst.plus ? Math.max(inst.plus, d[k] * 0.12 * inst.plus) : 0)) * 10) / 10;
     if (k !== 'crit') out[k] = Math.round(out[k]);
   }
   return out;
+}
+// quanto a loja paga pelo item (1/4 do preço; +15% por encantamento; consumíveis pela quantidade)
+function sellValue(inst) {
+  const d = ITEMS[inst.id];
+  if (isStack(inst.id)) return Math.floor(d.price / 4 * (inst.qty || 1) / (d.shopQty || 1));
+  return Math.floor(d.price / 4 * (1 + (inst.plus || 0) * 0.15));
 }
 function itemRank(inst) { const d = ITEMS[inst.id]; return d.rank ? rankById(d.rank) : null; }
 function itemLabel(inst) { return ITEMS[inst.id].name + (inst.plus ? ' +' + inst.plus : ''); }

@@ -1277,8 +1277,9 @@ function animBaseFor(c) {
 // Visual premium: com a armadura premium da classe, parado/andar/ataque/especial usam a versão "_p_"
 const PREMIUM_ARMOR = { warrior: 'p_lionplate', hunter: 'p_shadowcloak', mage: 'p_archrobe' };
 const PREMIUM_WEAPON = { warrior: 'p_dragonblade', hunter: 'p_stormbow', mage: 'p_starstaff' };
-function premiumLook(c) { return !!(c && c.equip && c.equip.armadura && c.equip.armadura.id === PREMIUM_ARMOR[c.cls]); }
-function premiumWeapon(c) { return !!(c && c.equip && c.equip.arma && c.equip.arma.id === PREMIUM_WEAPON[c.cls]); }
+function premiumBase(it) { return it && ITEMS[it.id] ? (ITEMS[it.id].pbase || it.id) : null; }
+function premiumLook(c) { return !!(c && c.equip && premiumBase(c.equip.armadura) === PREMIUM_ARMOR[c.cls]); }
+function premiumWeapon(c) { return !!(c && c.equip && premiumBase(c.equip.arma) === PREMIUM_WEAPON[c.cls]); }
 function charAnimKey(c, name) {
   const b = animBaseFor(c), pk = `${b}_p_${name}`;
   return (premiumLook(c) && ANIM_META[pk]) ? pk : `${b}_${name}`;

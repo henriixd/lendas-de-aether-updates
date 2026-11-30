@@ -418,7 +418,8 @@ function itemIcon(scene, x, y, inst, size = 74) {
   const c = scene.add.container(x, y);
   const rk = d.rank ? rankById(d.rank) : null;
   const [slot, icon, framed] = ITEM_ICON[inst.id] || (d.gclass && !d.premium ? [rk.slot, GEAR_CLASSES[d.gclass].icon] : [TYPE_SLOT[d.type], 'icon_bag']);
-  if (scene.textures.exists('pi_' + inst.id)) { const im = scene.add.image(0, 0, 'pi_' + inst.id); im.setScale(size / im.width); c.add(im); } // ícone da Loja Premium
+  const pkey = 'pi_' + (d.pbase || inst.id);
+  if (scene.textures.exists(pkey)) { const im = scene.add.image(0, 0, pkey); im.setScale(size / im.width); c.add(im); } // ícone da Loja Premium
   else if (framed) c.add(uiImg(scene, 0, 0, icon, size));
   else { c.add(uiImg(scene, 0, 0, slot || TYPE_SLOT[d.type], size)); c.add(uiImg(scene, 0, 0, icon, size * 0.72)); }
   if (inst.plus) c.add(txt(scene, size / 2 - 4, -size / 2 + 2, '+' + inst.plus, 17, COL.goldTxt, { origin: [1, 0] }));
@@ -442,7 +443,7 @@ class BagScene extends Phaser.Scene {
     button(this, 110, H - 46, 160, 54, '‹ Vila', () => fadeTo(this, 'Hub'), { size: 22, skin: 'btn_dark3' });
     screenFrame(this);
     this.layer = this.add.container(0, 0);
-    this.sel = null;
+    this.sel = null; this.multi = false; this.marked = new Set();
     this.draw();
   }
   draw() {
@@ -473,6 +474,8 @@ class BagScene extends Phaser.Scene {
     const cap = bagCap(c), pages = Math.ceil(cap / 25);
     this.page = Math.min(this.page || 0, pages - 1);
     L(txt(this, 460, 86, `Mochila (${c.bag.length}/${cap})`, 22, COL.goldTxt, { title: true }));
+    L(button(this, 655, 600, 300, 46, this.multi ? 'Cancelar venda' : 'Vender vários', () => { this.multi = !this.multi; this.marked = new Set(); this.sel = null; this.draw(); },
+      { size: 19, skin: this.multi ? 'btn_dark' : 'btn_brown' }));
     if (pages > 1) {
       L(txt(this, 790, 92, `Página ${this.page + 1}/${pages}`, 16, COL.dim, { origin: [0.5, 0] }));
       if (this.page > 0) L(button(this, 730, 100, 44, 36, '‹', () => { this.page--; this.draw(); }, { size: 20 }));
@@ -484,17 +487,29 @@ class BagScene extends Phaser.Scene {
       const it = c.bag[i];
       if (!it) { L(uiImg(this, x, y, 'slot_dark', 74).setAlpha(0.8)); continue; }
       const ic = L(itemIcon(this, x, y, it));
-      ic.setSize(74, 74).setInteractive({ useHandCursor: true }).on('pointerup', () => { Sfx.click(); this.sel = { inst: it }; this.draw(); });
-      if (this.sel && this.sel.inst === it) L(this.add.rectangle(x, y, 82, 82).setStrokeStyle(3, 0xffffff));
+      ic.setSize(74, 74).setInteractive({ useHandCursor: true }).on('pointerup', () => {
+        Sfx.click();
+        if (this.multi) {
+          if (ITEMS[it.id].premium) return toast(this, 'Itens premium não entram na venda em grupo', COL.red);
+          this.marked.has(it.uid) ? this.marked.delete(it.uid) : this.marked.add(it.uid);
+        } else this.sel = { inst: it };
+        this.draw();
+      });
+      if (this.multi && this.marked.has(it.uid)) {
+        L(this.add.rectangle(x, y, 74, 74, 0xc0392b, 0.35).setStrokeStyle(3, 0xff6b5e));
+        L(uiImg(this, x + 24, y - 24, 'icon_check', 26));
+      } else if (this.multi && ITEMS[it.id].premium) L(this.add.rectangle(x, y, 74, 74, 0x000000, 0.5));
+      if (!this.multi && this.sel && this.sel.inst === it) L(this.add.rectangle(x, y, 82, 82).setStrokeStyle(3, 0xffffff));
     }
 
     // detalhe
     L(panel(this, 930, 70, 330, 560));
+    if (this.multi) return this.drawMulti(L);
     if (!this.sel) { L(txt(this, 1095, 330, 'Toque em um item\npara ver detalhes', 20, COL.dim, { origin: 0.5, align: 'center' })); return; }
     const it = this.sel.inst, d = ITEMS[it.id];
     L(itemIcon(this, 1095, 140, it, 90));
     L(txt(this, 1095, 200, itemLabel(it), 22, itemColor(it), { origin: [0.5, 0], align: 'center', wrap: 300, title: true }));
-    if (d.premium && d.gclass) L(txt(this, 1095, 240, `Premium • acompanha seu Rank ${rankOf(c.level).id}`, 15, '#ffb347', { origin: [0.5, 0] }));
+    if (d.premium) L(txt(this, 1095, 240, 'Item Premium', 15, '#ffb347', { origin: [0.5, 0] }));
     L(txt(this, 1095, 266, `${SLOT_LABEL[d.slot]} • ${GEAR_TYPE_LABEL[d.type]}${d.rank ? ' • Nv.' + d.lvl + '+' : d.lvl > 1 ? ' • Nv.' + d.lvl : ''}`, 17, '#' + TYPE_COLOR[d.type].toString(16).padStart(6, '0'), { origin: [0.5, 0] }));
     L(txt(this, 1095, 292, d.info || statsLine(it, c) + (d.look ? '\n' + d.look : ''), 18, COL.text, { origin: [0.5, 0], align: 'center', wrap: 290, bold: false }));
     const ce = canEquip(c, it);
@@ -521,11 +536,31 @@ class BagScene extends Phaser.Scene {
       by += 64;
     }
     if (!this.sel.equipped) {
-      const val = Math.floor(d.price / 4 * (1 + (it.plus || 0) * 0.15));
+      const val = sellValue(it);
       L(button(this, 1095, by, 260, 52, `Vender (🪙 ${val})`, () => {
         c.bag.splice(c.bag.indexOf(it), 1); c.gold += val; Save.write(); Sfx.coin(); this.sel = null; this.draw();
       }, { size: 19 }));
     }
+  }
+  // ---------- vender vários itens de uma vez
+  drawMulti(L) {
+    const c = this.c, sel = c.bag.filter(b => this.marked.has(b.uid));
+    const total = sel.reduce((n, b) => n + sellValue(b), 0);
+    L(txt(this, 1095, 100, 'Vender vários', 26, COL.goldTxt, { origin: [0.5, 0], title: true }));
+    L(txt(this, 1095, 142, 'Toque nos itens da mochila\npara marcar ou desmarcar.', 17, COL.dim, { origin: [0.5, 0], align: 'center' }));
+    L(txt(this, 1095, 214, `${sel.length} ${sel.length === 1 ? 'item marcado' : 'itens marcados'}`, 22, COL.text, { origin: [0.5, 0], title: true }));
+    L(txt(this, 1095, 250, `Total: 🪙 ${total}`, 26, '#ffd23f', { origin: [0.5, 0], title: true }));
+    const gear = (b) => { const d = ITEMS[b.id]; return ['arma', 'armadura', 'joia'].includes(d.slot) && !d.premium; };
+    const notMine = (b) => gear(b) && ITEMS[b.id].type !== 'any' && ITEMS[b.id].type !== CLASSES[c.cls].gearType;
+    L(button(this, 1095, 330, 270, 48, 'Marcar equipamentos', () => { c.bag.filter(gear).forEach(b => this.marked.add(b.uid)); this.draw(); }, { size: 17 }));
+    L(button(this, 1095, 386, 270, 48, 'Marcar de outra classe', () => { c.bag.filter(notMine).forEach(b => this.marked.add(b.uid)); this.draw(); }, { size: 17 }));
+    L(button(this, 1095, 442, 270, 48, 'Desmarcar tudo', () => { this.marked.clear(); this.draw(); }, { size: 17, skin: 'btn_dark' }));
+    L(button(this, 1095, 520, 280, 60, `Vender ${sel.length}  •  🪙 ${total}`, () => {
+      if (!sel.length) return;
+      c.bag = c.bag.filter(b => !this.marked.has(b.uid)); c.gold += total; Save.write(); Sfx.coin();
+      toast(this, `${sel.length} ${sel.length === 1 ? 'item vendido' : 'itens vendidos'} por ${total} de ouro`, COL.green);
+      this.marked.clear(); this.multi = false; this.draw();
+    }, { size: 20, title: true, skin: 'btn_green', disabled: !sel.length, onLocked: () => toast(this, 'Marque os itens que quer vender', COL.red) }));
   }
   useItem(it) {
     const c = this.c, d = ITEMS[it.id];
@@ -701,12 +736,15 @@ function grantPremium(c, e) {
     else addItem(c, id, { qty: e.qty || 1 });
   }
 }
-function premiumCatalog(c) {
-  const mine = PREMIUM_SHOP.equip.filter(e => !e.cls || e.cls === c.cls);
+function premiumCatalog(c, rank = 'C') {
+  const k = PREMIUM_RANK_GEMS[rank];
+  const mine = PREMIUM_SHOP.equip.filter(e => !e.cls || e.cls === c.cls)
+    .map(e => ({ ...e, id: premiumId(e.id, rank), icon: e.id, gems: Math.round(e.gems * k) }));
   const set = mine.map(e => e.id);
   const full = mine.reduce((n, e) => n + e.gems, 0);
-  const bundle = { id: 'bundle_' + c.cls, gems: 300, bundle: set, name: 'Pacote do Herói', icon: 'gems_m',
-    info: `${set.map(id => ITEMS[id].name).join(' + ')}. Economize ${full - 300} 💎. Visual completo!` };
+  const bg = Math.round(300 * k);
+  const bundle = { id: `bundle_${c.cls}_${rank}`, gems: bg, bundle: set, name: 'Pacote do Herói', rankTag: rank, icon: 'gems_m',
+    info: `${set.map(id => ITEMS[id].name.replace(/ Rank .$/, '')).join(' + ')}. Economize ${full - bg} 💎. Visual completo!` };
   return { equip: [...mine, bundle], items: PREMIUM_SHOP.items, packs: PREMIUM_SHOP.packs };
 }
 
@@ -715,7 +753,7 @@ class PremiumScene extends Phaser.Scene {
   create() {
     Music.play('town');
     this.cameras.main.fadeIn(200);
-    this.c = Save.cur(); this.tab = this.tab || 'equip';
+    this.c = Save.cur(); this.tab = this.tab || 'equip'; this.rank = this.rank || rankOf(this.c.level).id;
     bgForest(this, 0.45);
     this.add.rectangle(W / 2, H / 2, W, H, 0x1a0d2e, 0.35);
     txt(this, W / 2, 40, 'Loja Premium', 46, '#c9a6ff', { origin: 0.5, title: true }).setStroke('#22103a', 7);
@@ -734,15 +772,24 @@ class PremiumScene extends Phaser.Scene {
   draw() {
     this.layer.removeAll(true);
     const L = (o) => { this.layer.add(o); return o; };
-    const c = this.c, cat = premiumCatalog(c);
+    const c = this.c, cat = premiumCatalog(c, this.rank);
     this.gemT.setText(String(Wallet.gems()));
     for (const k in this.tabBtns) this.tabBtns[k].setSkin(k === this.tab ? 'tab_sel' : 'tab_dark');
     if (this.tab === 'packs') return this.drawPacks(L, cat.packs);
     const list = cat[this.tab];
-    const tall = this.tab === 'equip';               // equipamentos: 4 cartas altas; itens: 3 por linha, deitadas
-    const cols = tall ? 4 : 3, cw = tall ? 286 : 380, ch = tall ? 440 : 238, x0 = W / 2 - (cols - 1) * cw / 2;
+    const tall = this.tab === 'equip';
+    if (tall) { // botões de rank
+      L(txt(this, 330, 166, 'Rank:', 21, '#c9a6ff', { origin: [1, 0.5], title: true }));
+      RANKS.forEach((r, i) => {
+        const b = L(button(this, 384 + i * 106, 166, 92, 42, r.id, () => { this.rank = r.id; this.draw(); }, { size: 22, title: true, skin: r.id === this.rank ? 'tab_sel' : 'tab_dark' }));
+        b.label.setColor(r.color);
+      });
+      const myR = rankOf(c.level);
+      L(txt(this, 820, 166, `Seu rank: ${myR.id}${RANKS.indexOf(rankById(this.rank)) > RANKS.indexOf(myR) ? `  •  Rank ${this.rank} só a partir do nível ${rankById(this.rank).min}` : ''}`, 16, myR.color, { origin: [0, 0.5] }));
+    }               // equipamentos: 4 cartas altas; itens: 3 por linha, deitadas
+    const cols = tall ? 4 : 3, cw = tall ? 286 : 380, ch = tall ? 410 : 238, x0 = W / 2 - (cols - 1) * cw / 2;
     list.forEach((e, i) => {
-      const x = x0 + (i % cols) * cw, y = (tall ? 375 : 268) + Math.floor(i / cols) * (ch + 12);
+      const x = x0 + (i % cols) * cw, y = (tall ? 400 : 268) + Math.floor(i / cols) * (ch + 12);
       const d = ITEMS[e.id];
       L(ui(this, x - cw / 2 + 8, y - ch / 2, 'panel_parch', cw - 16, ch));
       const name = e.name || (d ? d.name : e.id);
@@ -751,11 +798,12 @@ class PremiumScene extends Phaser.Scene {
       const maxed = e.service && bagCap(c) >= BAG_MAX;
       const icon = (ix, iy, sz) => { const im = L(this.add.image(ix, iy, 'pi_' + (e.icon || e.id))); im.setScale(sz / im.width); return im; };
       if (tall) {
-        icon(x, y - 140, 120);
-        if (e.bundle) e.bundle.forEach((id, k) => { const s = L(this.add.image(x - 40 + k * 40, y - 58, 'pi_' + id)); s.setScale(36 / s.width); });
-        L(txt(this, x, y - (e.bundle ? 28 : 62), name, 21, '#4a2a0a', { origin: [0.5, 0], title: true, stroke: 0, align: 'center', wrap: 240 }));
-        if (d && d.premium) L(txt(this, x, y - 30, `Épico +3 • ${GEAR_TYPE_LABEL[d.type]} • Nv.${d.lvl}`, 15, '#7a2fb0', { origin: [0.5, 0], stroke: 0 }));
-        L(txt(this, x, y + (e.bundle ? 4 : -4), sub, 15, '#3b2510', { origin: [0.5, 0], align: 'center', wrap: 240, bold: false, stroke: 0, lineSpacing: 4 }));
+        icon(x, y - 130, 110);
+        if (e.bundle) e.bundle.forEach((id, k) => { const s = L(this.add.image(x - 40 + k * 40, y - 58, 'pi_' + (ITEMS[id].pbase || id))); s.setScale(36 / s.width); });
+        L(txt(this, x, y - (e.bundle ? 28 : 62), d && d.premium ? name.replace(/ Rank .$/, '') : name, 21, '#4a2a0a', { origin: [0.5, 0], title: true, stroke: 0, align: 'center', wrap: 240 }));
+        if (d && d.premium) L(txt(this, x, y - 30, `Rank ${d.rank} +3 • ${GEAR_TYPE_LABEL[d.type]} • Nv.${d.lvl}+`, 15, rankById(d.rank).color === '#b8c4cc' ? '#5a5a6a' : '#7a2fb0', { origin: [0.5, 0], stroke: 0 }));
+        if (e.rankTag) L(txt(this, x, y + 2, `Rank ${e.rankTag} +3`, 15, '#7a2fb0', { origin: [0.5, 0], stroke: 0 }));
+        L(txt(this, x, y + (e.bundle ? 26 : -4), sub, 15, '#3b2510', { origin: [0.5, 0], align: 'center', wrap: 240, bold: false, stroke: 0, lineSpacing: 4 }));
         L(button(this, x, y + ch / 2 - 44, 220, 52, `💎 ${e.gems}`, () => this.confirm(e, name), { size: 23, skin: 'btn_blue' }));
       } else {
         icon(x - 118, y - 30, 108);
@@ -767,7 +815,7 @@ class PremiumScene extends Phaser.Scene {
       }
       if (e.bundle) L(txt(this, x + cw / 2 - 20, y - ch / 2 + 10, 'OFERTA', 15, '#ffffff', { origin: [1, 0] }).setBackgroundColor('#c0392b').setPadding(8, 3));
     });
-    if (this.tab === 'equip') L(txt(this, W / 2, 616, `Itens para ${CLASSES[c.cls].name} • chegam Épicos e já encantados +3 na mochila de ${c.name}`, 17, '#e8dfc8', { origin: 0.5 }));
+    if (this.tab === 'equip') L(txt(this, W / 2, 630, `Itens para ${CLASSES[c.cls].name} • chegam já encantados +3 na mochila de ${c.name}`, 17, '#e8dfc8', { origin: 0.5 }));
     else L(txt(this, W / 2, 664, `Os itens vão para a mochila de ${c.name}. Diamantes valem para todos os personagens da conta.`, 17, '#e8dfc8', { origin: 0.5 }));
   }
   drawPacks(L, packs) {

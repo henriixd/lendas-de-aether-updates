@@ -49,8 +49,8 @@ function makeBot(c, a, slot) {
   const mk = (id, plusMax) => id ? { id, plus: Phaser.Math.Between(0, plusMax) } : null;
   const equip = { arma: mk(best('arma', type), 2 + slot), armadura: mk(best('armadura', type), 2 + slot), joia: Math.random() < 0.75 ? mk(best('joia', 'any'), 2) : null };
   // às vezes o adversário tem o visual premium (para mostrar a Loja)
-  if (level >= 8 && Math.random() < 0.18) equip.armadura = { id: PREMIUM_ARMOR[cls], plus: 3 };
-  if (level >= 8 && Math.random() < 0.15) equip.arma = { id: PREMIUM_WEAPON[cls], plus: 3 };
+  if (level >= 8 && Math.random() < 0.18) equip.armadura = { id: premiumId(PREMIUM_ARMOR[cls], rankOf(level).id), plus: 3 };
+  if (level >= 8 && Math.random() < 0.15) equip.arma = { id: premiumId(PREMIUM_WEAPON[cls], rankOf(level).id), plus: 3 };
   const pts = Math.max(0, a.pts + [-70, 0, 90][slot] + Phaser.Math.Between(-30, 30));
   const name = Phaser.Utils.Array.GetRandom(BOT_NAMES) + (Math.random() < 0.35 ? Phaser.Math.Between(2, 99) : '');
   return { name, cls, gender, level, equip, pts, bot: true, ss: level >= 8 && Math.random() < 0.5 };
