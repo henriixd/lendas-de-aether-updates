@@ -1,7 +1,7 @@
 {
- "build": 24,
- "version": "0.6.7",
+ "build": 25,
+ "version": "0.6.8",
  "minNative": 2,
- "notes": "Arena: seus golpes não somem mais! Se o adversário rolar para as suas costas, o golpe vira para ele; apanhar no meio do golpe não cancela mais o seu ataque (troca de golpes).",
+ "notes": "Botão de ataque sincronizado: cada toque é um golpe inteiro, e o Soulshot só é gasto quando o golpe acerta o momento do impacto. Ataques um pouco mais rápidos.",
  "mandatory": true
 }

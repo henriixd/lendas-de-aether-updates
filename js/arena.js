@@ -124,19 +124,19 @@ class Rival {
   doAttack(combo, face, ss) {
     if (this.dead) return;
     if (ss === undefined) ss = !!this.c.ss; // IA: usa Soulshot se tiver
-    if (ss) soulshotFx(this.s, this.spr, this.cls, face || this.face, this.x, this.y, 0.3);
     const s = this.s, a = this.k.attack, cls = this.cls, cfg = ANIM_CFG[cls].attack, now = s.time.now;
     if (face) this.face = face;
     this.combo = combo ?? (now - this.lastAtk < 650 ? (this.combo + 1) % 3 : 0);
     this.lastAtk = now;
     const fin = this.combo === 2, hitMs = animFrameMs(cls, 'attack', cfg.hit);
     this.cancelAt = now + hitMs + 60;
-    this.cd = Math.max(a.cooldown * 0.6, hitMs + 60);
+    this.cd = Math.max(a.cooldown * 0.6, animDurMs(cls, 'attack')); // mesma pausa do herói: um golpe inteiro
     this.action = 'attack'; this.play('attack', true);
     if (this.ground && this.mode === 'ai') this.vx = this.face * MOVE_SPEED * 0.45;
     const tok = ++this.token, f = this.face, mult = a.mult * (fin ? 1.45 : 1) * (ss ? SOULSHOT_MULT : 1);
     s.time.delayedCall(hitMs, () => {
       if (this.dead || this.token !== tok || this.action !== 'attack' || s.state === 'ended') return;
+      if (ss) soulshotFx(s, this.spr, cls, f, this.x, this.y, 0.3); // brilho do Soulshot no impacto
       if (a.kind === 'melee') {
         if (fin) Sfx.play('swing_heavy', 0.6); else Sfx.swing();
         const fx = s.add.image(this.x + f * 95, this.y - 100, 'fx_slash').setDepth(25).setFlipX(f < 0).setScale(fin ? 1.25 : 1, fin ? 1.25 : (this.combo === 1 ? -1 : 1)).setAlpha(0.75).setTint(this.wfx || 0xffb0a0);

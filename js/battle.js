@@ -120,7 +120,7 @@ class BattleScene extends Phaser.Scene {
 
     // efeitos das armas premium (brilho próprio) e do Amuleto da Fênix
     this.wfx = premiumWeapon(this.ch) ? { warrior: 0xff5a2a, hunter: 0x7fd8ff, mage: 0xfff1a8 }[this.ch.cls] : null;
-    this.phoenix = !!(this.ch.equip.joia && this.ch.equip.joia.id === 'p_phoenixamulet');
+    this.phoenix = premiumBase(this.ch.equip.joia) === 'p_phoenixamulet';
     this.fxT = 0;
     return p;
   }
@@ -392,7 +392,8 @@ class BattleScene extends Phaser.Scene {
     if (this.tap.jump || JD(K.W) || JD(K.UP)) p.bJump = 140;
     if ((JD(K.S) || JD(K.DOWN)) && p.plat) p.dropT = 180;
     if (this.tap.dash || JD(K.SPACE) || JD(K.SHIFT)) p.bDash = 140;
-    if (this.tap.atk || JD(K.J) || JD(K.Z)) p.bAtk = 160;
+    // 1 toque = 1 golpe: apertando durante um golpe, guarda 1 ataque para quando ele terminar
+    if (this.tap.atk || JD(K.J) || JD(K.Z)) p.bAtk = p.action === 'attack' ? 99999 : 160;
     const wantSkill = this.tap.skill || JD(K.K) || JD(K.X);
     const wantSkill2 = this.tap.skill2 || JD(K.L) || JD(K.C);
     const wantSkill3 = this.tap.skill3 || JD(K.I) || JD(K.V);
@@ -415,7 +416,7 @@ class BattleScene extends Phaser.Scene {
         const now = this.time.now;
         // depois que o golpe sai, o resto da animação pode ser cancelado por qualquer comando
         // (andar, pular, atacar de novo = combo). Antes disso o lado fica travado.
-        if (p.action === 'attack' && now >= p.cancelAt && (dir || p.bJump > 0 || p.bAtk > 0 || atkHeld)) { p.action = null; p.anim = null; }
+        if (p.action === 'attack' && now >= p.cancelAt && (dir || p.bJump > 0)) { p.action = null; p.anim = null; }
         if (p.action === 'hurt' && now - p.hurtAt > 190 && (dir || p.bJump > 0 || p.bAtk > 0)) { p.action = null; p.anim = null; }
         // derrapada (V2): correndo rápido e apertando o lado contrário, ele trava levantando poeira e arranca para o outro lado
         if (p.ground && dir && !p.action && !(p.skidT > 0) && p.vx * dir < -MOVE_SPEED * 0.55) { p.skidT = 0.34; p.skidDir = dir; p.skidDust = 0; Sfx.play('land', 0.5); }
@@ -800,12 +801,12 @@ class BattleScene extends Phaser.Scene {
     // combo de 3 golpes: o 3º é mais forte (empurra e treme a tela)
     p.combo = now - p.lastAtk < 650 ? (p.combo + 1) % 3 : 0;
     p.lastAtk = now;
-    const ss = this.useSoulshot();
+    const ss = this.ssCount() > 0; // o Soulshot só é gasto no instante do impacto
     this.emitAct({ a: 'atk', combo: p.combo, face: p.face, ss: ss ? 1 : 0 });
     const fin = p.combo === 2;
     const hitMs = animFrameMs(cls, 'attack', cfg.hit);
     p.cancelAt = now + hitMs + 60;
-    p.cd = Math.max(a.cooldown * 0.6, hitMs + 60);
+    p.cd = Math.max(a.cooldown * 0.6, animDurMs(cls, 'attack')); // o próximo golpe só começa quando este termina
     // Arena: se o adversário passou para as costas (rolou por trás), o golpe vira para ele sozinho
     if (this.pvp && this.rival && !this.rival.dead && a.kind === 'melee') {
       const r = this.rival, dx = r.x - p.x;
@@ -816,6 +817,7 @@ class BattleScene extends Phaser.Scene {
     const mult = a.mult * (fin ? 1.45 : 1) * (ss ? SOULSHOT_MULT : 1);
     if (p.ground) p.vx = face * MOVE_SPEED * 0.45; // pequeno passo junto do golpe
     this.onFrame('attack', cfg.hit, () => {
+      if (ss) this.useSoulshot(); // gasta 1 Soulshot só quando o golpe sai de verdade
       if (a.kind === 'melee') {
         if (fin) Sfx.play('swing_heavy', 0.8); else Sfx.swing();
         p.x += face * (fin ? 22 : 10);

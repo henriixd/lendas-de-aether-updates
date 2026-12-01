@@ -1245,11 +1245,11 @@ const ANIM_META = {
 // Personagens: fps e quadro (0 = primeiro) em que o golpe acerta / o tiro sai.
 // Vale para as versões masculina e feminina da classe.
 const ANIM_CFG = {
-  warrior: { idle: { fps: 9, loop: true }, walk: { fps: 13, loop: true }, attack: { fps: 22, hit: 4 },
+  warrior: { idle: { fps: 9, loop: true }, walk: { fps: 13, loop: true }, attack: { fps: 28, hit: 4 },
              hurt: { fps: 16 }, special: { fps: 16, hits: [3, 6] }, roll: { fps: 22 }, death: { fps: 11 } },
-  hunter:  { idle: { fps: 9, loop: true }, walk: { fps: 13, loop: true }, attack: { fps: 22, hit: 5 },
+  hunter:  { idle: { fps: 9, loop: true }, walk: { fps: 13, loop: true }, attack: { fps: 26, hit: 5 },
              hurt: { fps: 16 }, special: { fps: 16, shots: [3, 4, 5, 6, 7] }, roll: { fps: 22 }, death: { fps: 11 } },
-  mage:    { idle: { fps: 9, loop: true }, walk: { fps: 12, loop: true }, attack: { fps: 18, hit: 4 },
+  mage:    { idle: { fps: 9, loop: true }, walk: { fps: 12, loop: true }, attack: { fps: 21, hit: 4 },
              hurt: { fps: 16 }, special: { fps: 14, hit: 7 }, warp: { fps: 44 }, death: { fps: 11 } },
 };
 const ANIM_NAMES = ['idle', 'walk', 'attack', 'hurt', 'special', 'roll', 'warp', 'death'];
