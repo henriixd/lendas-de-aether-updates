@@ -1,7 +1,7 @@
 {
- "build": 29,
- "version": "0.6.12",
+ "build": 30,
+ "version": "0.6.13",
  "minNative": 2,
- "notes": "A flecha do Caçador agora sai do meio do arco, na mão que segura a flecha.",
+ "notes": "Arena e Masmorra no cenário amplo: câmera afastada, plataformas em 3 alturas, pulo duplo. Na Arena a câmera aproxima e afasta e o adversário sobe nas plataformas; na Masmorra os monstros também aparecem no alto.",
  "mandatory": true
 }

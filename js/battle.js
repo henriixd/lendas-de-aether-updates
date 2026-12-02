@@ -70,7 +70,7 @@ class BattleScene extends Phaser.Scene {
     const def = PHASES[this.areaId][this.phase - 1];
     this.segments = [...def.screens.map(s => ({ list: s })), { list: [def.boss.type], boss: def.boss }];
     this.seg = 0; this.state = 'play'; this.paused = false;
-    this.dyn = DYN.on && this.scene.key === 'Battle'; this.camTop = this.dyn ? DYN.top : 0; this.bossArena = false;
+    this.dyn = DYN.on && this.scene.key === 'Battle'; this.wide = this.dyn || !!this.wideOn; this.camTop = this.wide ? DYN.top : 0; this.bossArena = false;
     this.monsters = []; this.shots = []; this.eShots = []; this.hz = []; this.hitstop = 0; this.potUsed = 0; this.revived = false;
     this.input.addPointer(3);
 
@@ -81,12 +81,12 @@ class BattleScene extends Phaser.Scene {
     for (let i = 0, x = 0; x < total; i++, x += W) {
       const im = this.add.image(x + W / 2, H / 2, area.bg).setDisplaySize(W + 2, H + 4).setTint(area.tint);
       if (i % 2) im.setFlipX(true);
-      if (this.dyn) { // acima da tela original: o mesmo cenário espelhado de cabeça para baixo (copas das árvores), mais escuro
+      if (this.wide) { // acima da tela original: o mesmo cenário espelhado de cabeça para baixo (copas das árvores), mais escuro
         const up = this.add.image(x + W / 2, -H / 2 + 2, area.bg).setDisplaySize(W + 2, H + 4).setTint(area.tint).setFlipY(true);
         if (i % 2) up.setFlipX(true);
       }
     }
-    if (this.dyn) { // escurece a parte de cima aos poucos (degradê), sem linha reta na emenda
+    if (this.wide) { // escurece a parte de cima aos poucos (degradê), sem linha reta na emenda
       const g = this.add.graphics();
       g.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0.62, 0.62, 0, 0).fillRect(0, -H, total, H + 60);
     }
@@ -100,8 +100,8 @@ class BattleScene extends Phaser.Scene {
     // câmera: segue o personagem com suavidade e olha um pouco à frente
     this.camTarget = this.add.zone(160, H / 2, 1, 1);
     this.cameras.main.setBounds(0, this.camTop, this.dyn ? total : SEG, H - this.camTop);
-    this.cameras.main.startFollow(this.camTarget, true, 0.09, this.dyn ? 0.07 : 0.09);
-    this.cameras.main.setDeadzone(90, this.dyn ? 110 : 400); // pequenos movimentos não balançam a câmera
+    this.cameras.main.startFollow(this.camTarget, true, 0.09, this.wide ? 0.07 : 0.09);
+    this.cameras.main.setDeadzone(90, this.wide ? 110 : 400); // pequenos movimentos não balançam a câmera
     this.lookAhead = 0;
 
     // ---------- jogador
@@ -110,7 +110,8 @@ class BattleScene extends Phaser.Scene {
     this.stats = { t0: this.time.now, dmg: 0, paused: 0 };
     this.buildHud();
     this.buildControls();
-    if (this.dyn) { this.setupUiCam(); this.dynSetup(); }
+    if (this.wide) this.setupUiCam();
+    if (this.dyn) this.dynSetup();
     else this.spawnSegment(0);
     this.banner(`${area.name} — Fase ${this.phase}`, this.dyn ? 'Explore a fase e derrote o chefe no final!' : 'Derrote os monstros para avançar');
   }
@@ -444,7 +445,7 @@ class BattleScene extends Phaser.Scene {
         }
         if (dir && !(p.skidT > 0) && p.action !== 'attack' && p.action !== 'special' && p.action !== 'guard') p.face = dir;
         const slow = p.action === 'special' ? 0 : p.action === 'guard' ? SKILL3.warrior.move : p.action === 'hurt' ? 0.55 : p.action === 'attack' ? (p.ground ? 0.72 : 1) : 1;
-        const target = p.skidT > 0 ? 0 : dir * MOVE_SPEED * (this.dyn ? DYN.run : 1) * slow * (this.held.mag || 1) * (p.slowT > 0 ? p.slowMul : 1); // analógico: empurrar pouco = andar devagar
+        const target = p.skidT > 0 ? 0 : dir * MOVE_SPEED * (this.wide ? DYN.run : 1) * slow * (this.held.mag || 1) * (p.slowT > 0 ? p.slowMul : 1); // analógico: empurrar pouco = andar devagar
         // acelera rápido, freia ainda mais rápido (resposta imediata)
         const acc = (p.skidT > 0 ? 2300 : p.ground ? (dir && Math.sign(target) === Math.sign(p.vx || target) ? 4200 : 7000) : 3800) * dt;
         if (p.ground && dir && p.vx * dir < -220) this.skid(); // virada brusca levanta poeira
@@ -456,7 +457,7 @@ class BattleScene extends Phaser.Scene {
           Sfx.play('jump', 0.6);
           this.dust(p.x, 6);
           this.squash(0.86, 1.14, 160);
-        } else if (this.dyn && p.bJump > 0 && !p.ground && !(p.jumps > 0) && !p.action) {
+        } else if (this.wide && p.bJump > 0 && !p.ground && !(p.jumps > 0) && !p.action) {
           // 2º pulo no ar (fase dinâmica): um pouco mais baixo, com cambalhota e anel de ar sob os pés
           p.vy = JUMP_V * 0.93; p.jumps = 1; p.bJump = 0; p.jumpCut = false;
           // guerreiro/caçador: cambalhota com os quadros do rolamento desenhado; mago: círculo mágico sob os pés
@@ -506,7 +507,7 @@ class BattleScene extends Phaser.Scene {
     const segL = this.seg * SEG, cleared = this.monsters.length === 0;
     if (this.state === 'play' && this.dyn) { const [bL, bR] = this.bnd(); p.x = Phaser.Math.Clamp(p.x, bL + 50, bR - 50); this.dynUpdate(); }
     else if (this.state === 'play') {
-      p.x = Phaser.Math.Clamp(p.x, segL + 50, segL + SEG - (cleared ? 20 : 50));
+      p.x = Phaser.Math.Clamp(p.x, segL + 50, segL + (this.worldW || SEG) - (cleared ? 20 : 50));
       if (cleared && this.seg < this.segments.length - 1 && p.x >= segL + SEG - 70) this.nextSegment();
     }
 
@@ -554,7 +555,7 @@ class BattleScene extends Phaser.Scene {
     p.shadow.x = p.x; p.shadow.y = fl; p.shadow.setScale(Math.max(0.3, 1 - (fl - p.y) / 500));
     // alvo da câmera: um pouco à frente para onde o personagem olha
     this.lookAhead = Phaser.Math.Linear(this.lookAhead, p.face * 150, Math.min(1, dt * 2.5));
-    this.camTarget.x = p.x + this.lookAhead; this.camTarget.y = this.dyn ? p.y - 120 : H / 2;
+    this.camTarget.x = p.x + this.lookAhead; this.camTarget.y = this.wide ? p.y - 120 : H / 2;
 
     this.updateMonsters(dt, delta);
     this.updateShots(dt);
@@ -1556,7 +1557,7 @@ class BattleScene extends Phaser.Scene {
   // ======================================================== PLATAFORMAS
   buildPlatforms() {
     this.plats = [];
-    if (this.dyn) return this.buildDynPlatforms();
+    if (this.wide) return this.buildDynPlatforms();
     const PY = GROUND_Y - 165;
     const layouts = [
       [{ x: 640, w: 300 }],
@@ -1726,7 +1727,7 @@ class BattleScene extends Phaser.Scene {
   // ======================================================== FASE DINÂMICA
   // limites onde herói e monstros podem andar: trecho atual (fase clássica) ou a fase toda / arena do chefe
   bnd() {
-    if (!this.dyn) return [this.seg * SEG, this.seg * SEG + SEG];
+    if (!this.dyn) return [this.seg * SEG, this.seg * SEG + (this.worldW || SEG)];
     const total = SEG * this.segments.length;
     return this.bossArena ? [total - SEG, total] : [0, total];
   }
@@ -1748,6 +1749,7 @@ class BattleScene extends Phaser.Scene {
   // plataformas em 3 alturas, em desenhos diferentes por trecho (escada, ilhas, torre)
   buildDynPlatforms() {
     const T = DYN.tiers, n = this.segments.length;
+    if (this.platLayout) { for (const [x, t, w] of this.platLayout) this.addPlat(x, T[t], w); return; } // Arena / Masmorra: desenho próprio
     const LAYOUTS = [
       [[420, 0, 300], [760, 1, 260], [1100, 2, 300], [1480, 1, 280], [1820, 0, 300]],         // escada
       [[480, 0, 360], [940, 1, 300], [1380, 0, 340], [1760, 1, 280], [1180, 2, 240]],         // ilhas

@@ -70,6 +70,9 @@ function fighterInfo(c) {
 // ============================================================
 const RIVAL_RANGE = { warrior: [0, 120], hunter: [360, 680], mage: [320, 600] };
 // corpo sólido na Arena: distância mínima entre os dois e altura em que um passa por cima do outro
+// Arena larga (cenário amplo, igual às fases da Aventura): 1,5 trecho de largura, plataformas em 3 alturas
+const ARENA_W = 3072;
+const ARENA_PLATS = [[620, 0, 340], [2452, 0, 340], [1080, 1, 300], [1992, 1, 300], [1536, 2, 380]];
 const ARENA_BODY_W = 110, ARENA_BODY_H = 80;
 // depois de levar um golpe, fica invencível só por um instante (antes 350 ms engolia o 2º golpe do combo)
 const PVP_HIT_INV = 180;
@@ -81,7 +84,7 @@ class Rival {
     this.st = info.st || charStats(info);
     this.rival = true; this.name = info.name; this.kind = 'rival'; this.state = 'fight';
     this.hp = this.max = this.maxHp = Math.round(this.st.hp * PVP_HP);
-    this.x = x; this.y = GROUND_Y; this.vx = 0; this.vy = 0; this.kvx = 0; this.face = x > SEG / 2 ? -1 : 1;
+    this.x = x; this.y = GROUND_Y; this.vx = 0; this.vy = 0; this.kvx = 0; this.face = x > ARENA_W / 2 ? -1 : 1;
     this.ground = true; this.plat = null; this.mp = 0; this.inv = 0; this.dodging = false; this.frozen = 0;
     this.action = null; this.anim = null; this.dash = null; this.cd = 0; this.cd2 = 0; this.cd3 = 0; this.dashCd = 0; this.airDash = 1;
     this.guard = null; this.slowT = 0; this.slowMul = 1;
@@ -104,6 +107,14 @@ class Rival {
     const key = this.ak(name), m = ANIM_META[key];
     if (!m || (this.anim === name && !force)) return;
     this.anim = name; this.spr.setOrigin(m.ox, m.oy); this.baseScale = m.scale; this.spr.play(key, true);
+  }
+  startFlip() {
+    const k = this.ak('roll'); this.flipKey = hasAnim(k) ? k : null; this.flipT = this.flipKey ? 0.36 : 0;
+    Sfx.play('jump', 0.4);
+    if (typeof FX !== 'undefined' && FX.ok(this.s)) {
+      if (this.flipKey) FX.pop(this.s, this.x, this.y + 6, 'ring', 0xffffff, 0.08, 0.5, 260, { alpha: 0.7, sy: 0.35 });
+      else FX.magicCircle(this.s, this.x, this.y + 4, 0xb48cff, 0.55, 420, { sy: 0.28 });
+    }
   }
   airPose() {
     const key = this.ak('walk'), mt = ANIM_META[key], f = this.vy < -120 ? 2 : this.vy > 180 ? 6 : 4;
@@ -321,7 +332,7 @@ class Rival {
     } else {
       Sfx.play('warp_out', 0.6); s.warpFx(this.x, this.y);
       if (this.c.level >= 5) this.burstArcane(this.x, this.y);
-      this.dash.to = o.to ?? Phaser.Math.Clamp(this.x + dir * D.dist, 50, SEG - 50);
+      this.dash.to = o.to ?? Phaser.Math.Clamp(this.x + dir * D.dist, 50, ARENA_W - 50);
       const wk = `${this.base}_warp`;
       if (hasAnim(wk)) { const mt = ANIM_META[wk]; this.spr.setOrigin(mt.ox, mt.oy); this.baseScale = mt.scale; this.spr.play(wk); this.dash.vanishAt = 170; this.dash.dur = 330; }
     }
@@ -451,11 +462,13 @@ class Rival {
       const dir = this.frozen > 0 ? 0 : this.in.dir;
       if (dir && this.action !== 'attack' && this.action !== 'special' && this.action !== 'guard') this.face = dir;
       const slow = this.action === 'special' || this.frozen > 0 ? 0 : this.action === 'guard' ? SKILL3.warrior.move : this.action === 'hurt' ? 0.4 : this.action === 'attack' ? (this.ground ? 0.72 : 1) : 1;
-      const target = dir * MOVE_SPEED * slow * (this.slowT > 0 ? this.slowMul : 1);
+      const target = dir * MOVE_SPEED * (this.s.wide ? DYN.run : 1) * slow * (this.slowT > 0 ? this.slowMul : 1);
       const acc = (this.ground ? (dir ? 4200 : 7000) : 3800) * dt;
       this.vx += Phaser.Math.Clamp(target - this.vx, -acc, acc);
       if (this.in.jump && this.ground && this.action !== 'special' && this.action !== 'hurt' && this.action !== 'guard') {
         this.vy = JUMP_V; this.ground = false; this.plat = null; Sfx.play('jump', 0.35); this.s.dust(this.x, 4, this.y);
+      } else if (this.in.jump && !this.ground && this.s.wide && !this.jumps && !this.action) { // 2º pulo no ar (com cambalhota)
+        this.vy = JUMP_V * 0.93; this.jumps = 1; this.startFlip();
       }
       if (this.in.drop && this.plat) { this.plat = null; this.ground = false; this.dropT = 180; }
     }
@@ -471,9 +484,9 @@ class Rival {
       if (this.vy >= 0 && !(this.dropT > 0)) for (const pl of this.s.plats) {
         if (prevY <= pl.y + 2 && this.y >= pl.y && Math.abs(this.x - pl.x) < pl.w / 2 - 6) { floor = pl.y; plat = pl; break; }
       }
-      if (this.y >= floor) { this.y = floor; this.vy = 0; this.ground = true; this.airDash = 1; this.plat = plat; }
+      if (this.y >= floor) { this.y = floor; this.vy = 0; this.ground = true; this.airDash = 1; this.plat = plat; this.jumps = 0; this.flipT = 0; }
     }
-    this.x = Phaser.Math.Clamp(this.x, 50, SEG - 50);
+    this.x = Phaser.Math.Clamp(this.x, 50, ARENA_W - 50);
   }
   // duelo: segue a posição que o aparelho do amigo manda (com uma pequena previsão)
   followNet(dt) {
@@ -482,7 +495,9 @@ class Rival {
     const tx = n.x + n.vx * age, ty = n.g ? n.y : n.y + n.vy * age;
     if (Math.abs(tx - this.x) > 160 || Math.abs(ty - this.y) > 220) { this.x = tx; this.y = ty; }
     else { const k = Math.min(1, dt * 16); this.x += (tx - this.x) * k; this.y += (ty - this.y) * k; }
+    if (!n.g && !this.ground && n.vy < -650 && (this.vy ?? 0) > -250 && !this.action && !this.dash) this.startFlip(); // o amigo deu o 2º pulo
     this.vx = n.vx; this.vy = n.vy; this.ground = !!n.g;
+    if (this.ground) this.flipT = 0;
     if (!this.action && !this.dash) this.face = n.f;
     this.hp = n.hp; this.maxHp = this.max = n.mx; this.mp = n.mp;
     if (n.fz && !(this.frozen > 0)) { this.frozen = 0.25; this.spr.setTint(0x9fdfff); }
@@ -491,7 +506,14 @@ class Rival {
   visual(dt) {
     const s = this.s;
     if (!this.dead) {
-      if (!this.action && !this.dash && !(this.frozen > 0)) {
+      if (this.flipT > 0 && this.flipKey && !this.action && !this.dash && !this.ground) { // cambalhota: quadros 2→6 do rolamento
+        this.flipT -= Math.min(0.05, s.game.loop.delta / 1000);
+        const mt = ANIM_META[this.flipKey], fr = Math.min(6, 2 + Math.floor((1 - Math.max(0, this.flipT) / 0.36) * 5));
+        if (this.anim !== 'flip') { this.anim = 'flip'; this.spr.anims.stop(); this.spr.setOrigin(mt.ox, mt.oy); this.baseScale = mt.scale; this.spr.noSmooth = true; }
+        if (this.airFrame !== 'f' + fr) { this.airFrame = 'f' + fr; this.spr.setTexture(this.flipKey, fr); }
+        if (this.flipT <= 0) { this.anim = null; this.airFrame = null; this.spr.noSmooth = false; }
+      } else if (this.anim === 'flip') { this.anim = null; this.airFrame = null; this.flipT = 0; this.spr.noSmooth = false; }
+      if (this.anim !== 'flip' && !this.action && !this.dash && !(this.frozen > 0)) {
         if (!this.ground) this.airPose();
         else this.play(Math.abs(this.vx) > 40 ? 'walk' : 'idle');
       }
@@ -508,7 +530,7 @@ class Rival {
       if (!this.ground && !d) { const k = Phaser.Math.Clamp(Math.abs(this.vy) / 2600, 0, 0.07); by += k; bx -= k * 0.5; }
       this.spr.x = this.x; this.spr.y = this.y - bob;
       const lean = !d && !this.action ? Phaser.Math.Clamp(this.vx / MOVE_SPEED, -1, 1) * (this.ground ? 3 : 5) : 0;
-      this.spr.angle = d && d.kind === 'leap' ? -d.dir * 12 * Math.sin(Math.min(1, d.t / d.dur) * Math.PI) : d && (d.kind === 'bash' || d.kind === 'airdash' || d.kind === 'charge' || d.kind === 'shieldbash') ? d.dir * 10 : Phaser.Math.Linear(this.spr.angle, lean, Math.min(1, dt * 14));
+      this.spr.angle = this.anim === 'flip' ? 0 : d && d.kind === 'leap' ? -d.dir * 12 * Math.sin(Math.min(1, d.t / d.dur) * Math.PI) : d && (d.kind === 'bash' || d.kind === 'airdash' || d.kind === 'charge' || d.kind === 'shieldbash') ? d.dir * 10 : Phaser.Math.Linear(this.spr.angle, lean, Math.min(1, dt * 14));
       this.spr.setScale(this.baseScale * tv * bx, this.baseScale * by);
       const blink = this.inv > 0 && this.action !== 'special' && !this.dash && this.action === 'hurt';
       this.spr.setAlpha(blink ? (Math.floor(s.time.now / 70) % 2 ? 0.5 : 1) : 1);
@@ -543,7 +565,7 @@ class Rival {
       this.dodgeCd = 0.6;
       if (Math.random() < 0.15 + sk * 0.7) {
         if (danger === 'shot' && this.ground && Math.random() < 0.45) { this.in.jump = true; return; }
-        const cornered = (this.x < 260 && -dir < 0) || (this.x > SEG - 260 && -dir > 0);
+        const cornered = (this.x < 260 && -dir < 0) || (this.x > ARENA_W - 260 && -dir > 0);
         const through = melee || cornered || Math.random() < 0.3; // atravessa o jogador rolando
         if (this.tryDash(through ? dir : -dir)) return;
       }
@@ -572,14 +594,15 @@ class Rival {
       const want = near + Math.max(0, this.mood * 0.3);
       if (dist > want || !aligned) {
         this.in.dir = dir;
-        if (dy > 100 && this.ground && dist < 300 && this.jumpCd <= 0) { this.in.jump = true; this.jumpCd = 0.8; }
+        if (dy > 100 && this.ground && dist < 340 && this.jumpCd <= 0) { this.in.jump = true; this.jumpCd = 0.8; }
+        else if (dy > 60 && !this.ground && !this.jumps && this.vy > -180 && dist < 420) this.in.jump = true; // 2º pulo para alcançar
         if (dy < -100 && this.plat) this.in.drop = true;
         if (dist > 520 && this.dashCd <= 0 && Math.random() < dt * sk) this.tryDash(dir);
       } else if (this.cd <= 0 && Math.random() < dt * 12 * aggr) { this.face = dir; this.doAttack(); }
       else if (this.cd > 0 && Math.random() < dt * 0.6) this.in.dir = -dir; // recua um passo
     } else {
       const lo = near + this.mood * 0.5, hi = far + this.mood * 0.5;
-      const wallBehind = (-dir < 0 && this.x < 240) || (-dir > 0 && this.x > SEG - 240);
+      const wallBehind = (-dir < 0 && this.x < 240) || (-dir > 0 && this.x > ARENA_W - 240);
       if (dist < lo) {
         if (dist < 170 && this.cd <= 0 && Math.random() < dt * 6) { this.face = dir; this.doAttack(); return; }
         if (wallBehind) { if (this.dashCd <= 0 && Math.random() < dt * (1 + sk * 3)) this.tryDash(dir); else this.in.dir = dir; }
@@ -590,11 +613,17 @@ class Rival {
       else if (this.cd <= 0 && Math.abs(dy) < 300 && Math.random() < dt * 9 * aggr) { this.face = dir; this.doAttack(); }
       else if (Math.random() < dt * 0.8) this.in.dir = Math.random() < 0.5 ? dir : -dir;
     }
-    // às vezes sobe na plataforma
+    // às vezes sobe na plataforma (no cenário amplo, com o 2º pulo chega nas mais altas)
     if (!melee && this.ground && this.jumpCd <= 0 && Math.random() < dt * 0.25) {
-      const pl = s.plats.find(pl => Math.abs(pl.x - this.x) < pl.w / 2 + 40);
-      if (pl) { this.in.jump = true; this.jumpCd = 1.5; }
+      const pl = s.plats.find(pl => Math.abs(pl.x - this.x) < pl.w / 2 + 40 && pl.y < this.y - 40);
+      if (pl) { this.in.jump = true; this.jumpCd = 1.5; this.climb = pl; }
     }
+    if (this.climb && !this.ground && !this.jumps && this.vy > -180 && this.y > this.climb.y + 20) { this.in.jump = true; this.climb = null; }
+    if (this.ground) this.climb = null;
+    // atirador perseguindo quem subiu: sobe também; quem desceu: desce atrás
+    if (!melee && dy > 120 && this.ground && dist < 380 && this.jumpCd <= 0 && Math.random() < dt * (1 + sk * 2)) { this.in.jump = true; this.jumpCd = 1; }
+    if (!melee && dy > 60 && !this.ground && !this.jumps && this.vy > -180 && dist < 420 && Math.random() < 0.5) this.in.jump = true;
+    if (!melee && dy < -140 && this.plat && Math.random() < dt * 0.8) this.in.drop = true;
   }
   danger(dist, dir) {
     const s = this.s, p = s.p;
@@ -747,7 +776,7 @@ class ArenaBattleScene extends BattleScene {
     this.mode = data.mode || 'ai'; this.opp = data.opp; this.ranked = !!data.ranked; this.role = data.role; this.code = data.code;
     // a mesma cena é reaproveitada na revanche: zera o estado da rodada anterior
     this.started = false; this.lastHeard = 0; this.iLeft = false; this.myRematch = false; this.otherRematch = false; this.menuUi = null; this.waitTxt = null; this.rmTxt = null; this.ping = 0;
-    this.areaId = 'arena'; this.phase = 1; this.pvp = true; this.netMode = this.mode === 'net'; this.round = data.round || 1; this.bodySide = null;
+    this.areaId = 'arena'; this.phase = 1; this.pvp = true; this.wideOn = true; this.worldW = ARENA_W; this.platLayout = ARENA_PLATS; this.netMode = this.mode === 'net'; this.round = data.round || 1; this.bodySide = null;
     this.exitLabel = 'Desistir'; this.exitTo = () => { this.togglePause(); this.finish('lose', 'Você desistiu'); };
   }
   create() {
@@ -759,19 +788,25 @@ class ArenaBattleScene extends BattleScene {
     this.seg = 0; this.state = 'intro'; this.paused = false;
     this.monsters = []; this.shots = []; this.eShots = []; this.rShots = []; this.hz = []; this.hitstop = 0; this.potUsed = 0; this.revived = true;
     this.input.addPointer(3);
-    for (let i = 0, x = 0; x < SEG; i++, x += W) { const im = this.add.image(x + W / 2, H / 2, 'arena').setDisplaySize(W + 2, H + 4); if (i % 2) im.setFlipX(true); }
-    this.add.rectangle(SEG / 2, H / 2, SEG, H, this.area.fog, 0.18);
-    this.add.particles(0, 0, 'fx_dot', { x: { min: 0, max: SEG }, y: H + 10, lifespan: 7000, speedY: { min: -40, max: -15 }, speedX: { min: -20, max: 20 },
+    // cenário amplo: mais largo e mais alto (o mesmo cenário espelhado de cabeça para baixo em cima, escurecendo aos poucos)
+    this.dyn = false; this.wide = true; this.camTop = DYN.top;
+    for (let i = 0, x = 0; x < ARENA_W; i++, x += W) {
+      const im = this.add.image(x + W / 2, H / 2, 'arena').setDisplaySize(W + 2, H + 4); if (i % 2) im.setFlipX(true);
+      const up = this.add.image(x + W / 2, -H / 2 + 2, 'arena').setDisplaySize(W + 2, H + 4).setFlipY(true); if (i % 2) up.setFlipX(true);
+    }
+    this.add.graphics().fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0.62, 0.62, 0, 0).fillRect(0, -H, ARENA_W, H + 60);
+    this.add.rectangle(ARENA_W / 2, (H + this.camTop) / 2, ARENA_W, H - this.camTop, this.area.fog, 0.18);
+    this.add.particles(0, 0, 'fx_dot', { x: { min: 0, max: ARENA_W }, y: H + 10, lifespan: 7000, speedY: { min: -40, max: -15 }, speedX: { min: -20, max: 20 },
       scale: { min: 0.2, max: 0.5 }, tint: this.area.leaves, alpha: { start: 0.7, end: 0 }, frequency: 260 }).setDepth(50);
-    this.camTarget = this.add.zone(SEG / 2, H / 2, 1, 1);
-    this.cameras.main.setBounds(0, 0, SEG, H);
-    this.cameras.main.startFollow(this.camTarget, true, 0.08, 0.08);
-    this.cameras.main.setDeadzone(90, 400);
+    this.camTarget = this.add.zone(ARENA_W / 2, H / 2, 1, 1);
+    this.cameras.main.setBounds(0, this.camTop, ARENA_W, H - this.camTop);
+    this.cameras.main.startFollow(this.camTarget, true, 0.08, 0.07);
+    this.cameras.main.setDeadzone(90, 110);
     this.lookAhead = 0;
     createAnims(this);
     // quem criou a sala começa na esquerda
     const leftSide = this.mode === 'ai' || this.role === 'host';
-    const X1 = 640, X2 = SEG - 640;
+    const X1 = 900, X2 = ARENA_W - 900;
     const p = this.makePlayer(leftSide ? X1 : X2);
     p.face = leftSide ? 1 : -1; p.maxHp = p.hp = Math.round(this.st.hp * PVP_HP);
     this.playAnim('idle', true);
@@ -785,7 +820,9 @@ class ArenaBattleScene extends BattleScene {
     this.timeLeft = ARENA_TIME;
     this.buildHud();
     this.buildControls();
-    this.camTarget.x = (p.x + this.rival.x) / 2;
+    this.camTarget.x = (p.x + this.rival.x) / 2; this.camTarget.y = GROUND_Y - 260;
+    this.setupUiCam(); this.camZoom();
+    this.cameras.main.centerOn(this.camTarget.x, this.camTarget.y);
     if (this.netMode) this.setupNet(); else this.countdown();
   }
   // ---------------------------------------------------------- HUD
@@ -838,12 +875,20 @@ class ArenaBattleScene extends BattleScene {
     this.bodyBlock();
     this.updateRivalShots(dt);
     // câmera entre os dois lutadores
-    this.camTarget.x = Phaser.Math.Clamp((p.x + r.x) / 2 + p.face * 60, W / 2, SEG - W / 2);
+    this.camTarget.x = (p.x + r.x) / 2 + p.face * 40;
+    this.camTarget.y = Math.min(p.y, r.y) * 0.5 + Math.max(p.y, r.y) * 0.5 - 130;
+    this.camZoom(dt);
     if (p.frozen > 0) { p.frozen -= dt; if (p.frozen <= 0) { p.spr.anims.resume(); p.spr.clearTint(); } }
     if (this.state === 'play') {
       this.timeLeft -= dt;
       if (this.timeLeft <= 0) this.timeUp();
     }
+  }
+  // câmera que aproxima quando os dois estão perto e afasta quando se separam (os dois sempre na tela)
+  camZoom(dt) {
+    const p = this.p, r = this.rival, cam = this.cameras.main;
+    const z = Phaser.Math.Clamp(Math.min(W / (Math.abs(p.x - r.x) + 760), H / (Math.abs(p.y - r.y) + 640)), 0.5, 0.8);
+    cam.setZoom(dt === undefined ? z : cam.zoom + (z - cam.zoom) * Math.min(1, dt * 2.5));
   }
   // ---------- corpo sólido: um lutador não atravessa o outro andando.
   // Passa por cima pulando, ou atravessando durante um desvio (rolamento, desvio no ar, teleporte, salto evasivo).
@@ -858,7 +903,7 @@ class ArenaBattleScene extends BattleScene {
     const side = (ad > 2 ? Math.sign(dx) : this.bodySide) || (p.face || 1); // de que lado o rival está
     this.bodySide = side;
     const over = ARENA_BODY_W - ad;
-    const lo = 50, hi = SEG - 50;
+    const lo = 50, hi = ARENA_W - 50;
     if (this.netMode || (!p.ground && r.ground)) {
       // duelo: cada aparelho empurra só o próprio lutador (o do amigo faz o mesmo do lado dele).
       // Quem está no ar não empurra quem está no chão: só ele é afastado.

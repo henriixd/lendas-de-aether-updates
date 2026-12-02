@@ -102,6 +102,9 @@ class DungeonBattleScene extends BattleScene {
     this.areaId = this.D.area.id;
     this.phase = this.D.gphase - (this.D.area.tier || 0);   // força dos monstros (usada no spawnMonster)
     this.wave = 0; this.waveT = 0; this.spawnT = 0; this.side = 1; this.cleared = 0; this.kills = 0; this.bossPhase = false; this.between = false; this.dungeon = true;
+    // cenário amplo (igual às fases da Aventura): câmera afastada, céu alto, plataformas em 3 alturas e pulo duplo
+    this.wideOn = true;
+    this.platLayout = [[420, 0, 380], [1628, 0, 380], [1024, 1, 400], [640, 2, 280], [1408, 2, 280]];
     this.hudTitle = `Masmorra • Nível ${this.D.L}`;
   }
   create() {
@@ -109,7 +112,7 @@ class DungeonBattleScene extends BattleScene {
     // uma arena só: o herói começa no meio e os monstros vêm dos dois lados
     this.segments = [{ list: [] }];
     const p = this.p; p.x = SEG / 2; p.spr.x = p.x; this.camTarget.x = p.x;
-    this.cameras.main.centerOn(p.x, H / 2);
+    this.camTarget.y = p.y - 120; this.cameras.main.centerOn(p.x, p.y - 120);
     dungeonData(this.ch).runs++; Save.write();
     this.waveTxt = this.hud(txt(this, W / 2, 62, '', 22, '#f3e2b8', { origin: 0.5, title: true }));
   }
@@ -137,9 +140,19 @@ class DungeonBattleScene extends BattleScene {
   }
   // um monstro novo entrando por um lado da tela
   spawnSide(side, boss) {
-    const D = this.D, type = boss ? boss.type : Phaser.Utils.Array.GetRandom(D.types);
-    const x = Phaser.Math.Clamp(this.p.x + side * Phaser.Math.Between(560, 660), 90, SEG - 90);
-    this.spawnMonster(type, x, boss || null);
+    const D = this.D, type = boss ? boss.type : Phaser.Utils.Array.GetRandom(D.types), p = this.p;
+    // alguns nascem em cima das plataformas: quem sobe para fugir encontra monstros lá também
+    let pl = null;
+    const ai = MONSTER_AI[MONSTERS[type].base || type] || {};
+    if (!boss && this.plats && this.plats.length && !ai.wave && !ai.spores && !ai.heavy && !ai.pounce) {
+      const up = this.monsters.filter(m => m.hp > 0 && m.pl);
+      if (p.plat && up.filter(m => m.pl === p.plat).length < 2 && Math.random() < 0.65) pl = p.plat;
+      else if (up.length < 3 && Math.random() < 0.25) pl = Phaser.Utils.Array.GetRandom(this.plats);
+    }
+    let x;
+    if (pl) x = pl === p.plat ? (p.x < pl.x ? pl.x + pl.w / 2 - 40 : pl.x - pl.w / 2 + 40) : pl.x + side * (pl.w / 2 - 50);
+    else x = Phaser.Math.Clamp(p.x + side * Phaser.Math.Between(560, 660), 90, SEG - 90);
+    this.spawnMonster(type, x, boss || null, pl ? { pl } : {});
     const m = this.monsters[this.monsters.length - 1];
     m.look = -side; m.state = 'enter';
     this.dust(x, 5);
