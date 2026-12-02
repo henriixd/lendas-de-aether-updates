@@ -1,7 +1,7 @@
 {
- "build": 32,
- "version": "0.6.15",
+ "build": 33,
+ "version": "0.6.16",
  "minNative": 2,
- "notes": "Arena Ranqueada jogador × jogador! Toque em PROCURAR PARTIDA: o jogo acha um adversário de verdade (PC ou celular). Vitória +30, derrota −30, ranks C/B/A/S e ranking. Todos começam com 800 pontos (rank B).",
+ "notes": "Treino da Arena: a IA agora ataca sempre que o golpe vai acertar (o Guerreiro da IA voltou a bater).",
  "mandatory": true
 }

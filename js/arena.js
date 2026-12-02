@@ -126,6 +126,14 @@ class Rival {
     return Math.max(1, Math.round(this.st.atk * mult * Phaser.Math.FloatBetween(0.9, 1.1) * (crit ? 1.8 : 1) * PVP_DMG));
   }
   hitPlayer(mult, srcX, o) { return this.s.hurtPlayer(this.rollDmg(mult), srcX ?? this.x, o); }
+  // o golpe/tiro básico vai acertar agora? (alcance e altura)
+  canHit() {
+    const p = this.s.p; if (p.dead) return false;
+    const dx = Math.abs(p.x - this.x), dy = (p.y - 100) - (this.y - 100);
+    if (this.cls === 'warrior') return dx <= this.k.attack.range + 15 && Math.abs(p.y - this.y) < 150;
+    const range = this.cls === 'hunter' ? 900 : 780;
+    return dx > 40 && dx <= range && Math.abs(dy) <= dx * 1.4 + 20; // dentro da mira (até ~55°)
+  }
   nearPlayer(rx, ry, dx0 = -40) { // o jogador está na área à frente?
     const p = this.s.p, fx = (p.x - this.x) * this.face;
     return fx > dx0 && fx < rx && Math.abs(p.y - this.y) < ry;
@@ -283,7 +291,7 @@ class Rival {
     spr.setDepth(26).setFlipX(face < 0).setScale(o.scale || 1);
     if (!angleDeg && !o.noAim) { // mira no jogador se ele estiver mais alto/baixo
       const p = s.p, dx = (p.x - x) * face, ty = p.y - 100;
-      if (dx > 40 && Math.abs(ty - y) > 70) angleDeg = Phaser.Math.Clamp(Phaser.Math.RadToDeg(Math.atan2(ty - y, dx)), -40, 40);
+      if (dx > 40 && Math.abs(ty - y) > 70) angleDeg = Phaser.Math.Clamp(Phaser.Math.RadToDeg(Math.atan2(ty - y, dx)), -55, 55); // mesma mira do herói
     }
     const rad = Phaser.Math.DegToRad(angleDeg || 0);
     spr.rotation = face > 0 ? rad : -rad;
@@ -588,29 +596,28 @@ class Rival {
     if (!melee && has3 && dist < (this.cls === 'mage' ? 230 : 260) && Math.abs(dy) < 160 && Math.random() < dt * (0.8 + sk * 3)) {
       this.doSkill3(dir); return;
     }
-    // 3) andar / pular / atacar
-    const aggr = 0.55 + sk * 0.45;
+    // 3) atacar sempre que o golpe estiver pronto e for acertar
+    if (this.cd <= 0 && (!this.action || this.action === 'attack') && !(this.frozen > 0) && this.canHit()) { this.face = dir; this.doAttack(); return; }
+    // 4) andar / pular
     if (melee) {
-      const want = near + Math.max(0, this.mood * 0.3);
+      // chega perto o bastante para a espada alcançar (o corpo do outro não deixa colar: 110 px)
+      const want = Math.max(ARENA_BODY_W + 20, this.k.attack.range - 25) + Math.max(0, this.mood * 0.3);
       if (dist > want || !aligned) {
         this.in.dir = dir;
         if (dy > 100 && this.ground && dist < 340 && this.jumpCd <= 0) { this.in.jump = true; this.jumpCd = 0.8; }
         else if (dy > 60 && !this.ground && !this.jumps && this.vy > -180 && dist < 420) this.in.jump = true; // 2º pulo para alcançar
         if (dy < -100 && this.plat) this.in.drop = true;
         if (dist > 520 && this.dashCd <= 0 && Math.random() < dt * sk) this.tryDash(dir);
-      } else if (this.cd <= 0 && Math.random() < dt * 12 * aggr) { this.face = dir; this.doAttack(); }
-      else if (this.cd > 0 && Math.random() < dt * 0.6) this.in.dir = -dir; // recua um passo
+      } else if (this.cd > 0 && Math.random() < dt * 0.3) this.in.dir = -dir; // recua um passo
     } else {
       const lo = near + this.mood * 0.5, hi = far + this.mood * 0.5;
       const wallBehind = (-dir < 0 && this.x < 240) || (-dir > 0 && this.x > ARENA_W - 240);
       if (dist < lo) {
-        if (dist < 170 && this.cd <= 0 && Math.random() < dt * 6) { this.face = dir; this.doAttack(); return; }
         if (wallBehind) { if (this.dashCd <= 0 && Math.random() < dt * (1 + sk * 3)) this.tryDash(dir); else this.in.dir = dir; }
         else if (dist < 260 && this.dashCd <= 0 && Math.random() < dt * (0.5 + sk * 2.5)) this.tryDash(-dir);
         else this.in.dir = -dir;
         if (Math.random() < dt * 0.6 && this.ground) this.in.jump = true;
-      } else if (dist > hi) this.in.dir = dir;
-      else if (this.cd <= 0 && Math.abs(dy) < 300 && Math.random() < dt * 9 * aggr) { this.face = dir; this.doAttack(); }
+      } else if (dist > hi || !this.canHit()) this.in.dir = dir; // longe demais ou fora da mira: chega mais
       else if (Math.random() < dt * 0.8) this.in.dir = Math.random() < 0.5 ? dir : -dir;
     }
     // às vezes sobe na plataforma (no cenário amplo, com o 2º pulo chega nas mais altas)
