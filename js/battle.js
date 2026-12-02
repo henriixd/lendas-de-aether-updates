@@ -883,9 +883,9 @@ class BattleScene extends Phaser.Scene {
           FX.groundSlam(this, p.x + face * 120, p.y, face);
         }
       } else if (a.kind === 'arrow') {
-        Sfx.shoot(); const ar = this.shoot('fx_arrow', fin ? 1600 : 1250, 0, mult, fin, 0, { face, dy: -105, dx: 110, knock: fin ? 45 : 10, scale: fin ? 1.3 : 1, life: 0.62 }); // alcance ~800
-        if (ss) { ar.soul = true; ar.trail = 0x8cccff; ar.s.setTint(0xb8e0ff); FX.pop(this, p.x + face * 110, p.y - 105, 'glow', 0x8cccff, 0.06, 0.3, 160, { alpha: 0.5 }); }
-        if (fin && this.ch.level >= 5) for (const ang of [-9, 9]) this.shoot('fx_arrow', 1450, ang, mult * 0.7, true, 0, { face, dy: -105, dx: 110, noAim: true, aim: ar.aim, scale: 1.1, life: 0.62 }); // Tiro Triplo (leque em volta da mira)
+        Sfx.shoot(); const ar = this.shoot('fx_arrow', fin ? 1600 : 1250, 0, mult, fin, 0, { face, dy: bowDY(this.ch), dx: bowDX(this.ch), knock: fin ? 45 : 10, scale: fin ? 1.3 : 1, life: 0.62 }); // alcance ~800
+        if (ss) { ar.soul = true; ar.trail = 0x8cccff; ar.s.setTint(0xb8e0ff); FX.pop(this, p.x + face * bowDX(this.ch), p.y + bowDY(this.ch), 'glow', 0x8cccff, 0.06, 0.3, 160, { alpha: 0.5 }); }
+        if (fin && this.ch.level >= 5) for (const ang of [-9, 9]) this.shoot('fx_arrow', 1450, ang, mult * 0.7, true, 0, { face, dy: bowDY(this.ch), dx: bowDX(this.ch), noAim: true, aim: ar.aim, scale: 1.1, life: 0.62 }); // Tiro Triplo (leque em volta da mira)
       } else {
         Sfx.magic(); const ob = this.shoot('fx_orb', fin ? 900 : 760, 0, mult, false, fin ? 130 : 80, { face, dy: -112, dx: 105, scale: fin ? 1.45 : 1, life: 0.92 }); // alcance ~700
         FX.magicCircle(this, p.x + face * 95, p.y - 112, 0xc6a2ff, fin ? 0.22 : 0.16, 380, { sx: 0.45 }); // círculo mágico na mão (V2)
@@ -989,7 +989,7 @@ class BattleScene extends Phaser.Scene {
     this.onFrame('attack', cfg.hit, () => {
       if (cls === 'hunter') {
         Sfx.shoot();
-        const sh = this.shoot('fx_arrow', 1350, 0, 2.0, false, 0, { face, dy: -128, dx: 110, scale: 1.5, trail: 0xff9a3c,
+        const sh = this.shoot('fx_arrow', 1350, 0, 2.0, false, 0, { face, dy: bowDY(this.ch), dx: bowDX(this.ch), scale: 1.5, trail: 0xff9a3c,
           onHit: (m) => { this.explosion(m.x, GROUND_Y - m.height * 0.5); for (const o of this.monsters) if (Math.abs(o.x - m.x) < 150 + o.halfW) this.hitMonster(o, this.rollDmg(2.0), 50); } });
         sh.s.setTint(0xffb060);
       } else {
@@ -1082,7 +1082,7 @@ class BattleScene extends Phaser.Scene {
     this.time.delayedCall(110, () => {
       if (p.dead || this.state === 'ended') return;
       Sfx.shoot();
-      const sh = this.shoot('fx_arrow', 1400, 0, 0.6, false, 0, { face, dy: -128, dx: 90, trail: 0xe9ffd0, scale: 1.2,
+      const sh = this.shoot('fx_arrow', 1400, 0, 0.6, false, 0, { face, dy: bowDY(this.ch), dx: 90, trail: 0xe9ffd0, scale: 1.2,
         onHit: (m) => { this.hitMonster(m, this.rollDmg(0.6), 20); this.slowMonster(m, cfg.slow, cfg.slowT); this.netFx(m.x, (m.y ?? GROUND_Y) - m.height * 0.5); } });
       sh.s.setTint(0xe9ffd0);
     });
@@ -1241,7 +1241,7 @@ class BattleScene extends Phaser.Scene {
     } else if (cls === 'hunter') {
       // Chuva de Flechas: uma flecha perfurante por quadro de disparo
       cfg.shots.forEach((f, i) => this.onFrame('special', f, () => {
-        Sfx.shoot(); this.shoot('fx_arrow', 1500, -6 + i * 3, sk.mult, true, 0, { face, dy: -128, dx: 110, life: 1.2 });
+        Sfx.shoot(); this.shoot('fx_arrow', 1500, -6 + i * 3, sk.mult, true, 0, { face, dy: bowDY(this.ch), dx: bowDX(this.ch, 'special'), life: 1.2 });
       }));
     } else {
       // Bola de Fogo: o mago acende o fogo na mão e lança uma bola de fogo que atravessa a tela

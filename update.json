@@ -1,7 +1,7 @@
 {
- "build": 28,
- "version": "0.6.11",
+ "build": 29,
+ "version": "0.6.12",
  "minNative": 2,
- "notes": "O Caçador e a Caçadora não seguram mais a faca: só o arco.",
+ "notes": "A flecha do Caçador agora sai do meio do arco, na mão que segura a flecha.",
  "mandatory": true
 }

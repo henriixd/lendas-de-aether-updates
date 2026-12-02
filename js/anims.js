@@ -1284,6 +1284,14 @@ function charAnimKey(c, name) {
   const b = animBaseFor(c), pk = `${b}_p_${name}`;
   return (premiumLook(c) && ANIM_META[pk]) ? pk : `${b}_${name}`;
 }
+// Altura (px acima do pé) e distância à frente onde a flecha sai: no meio do arco, na mão que segura a flecha.
+// Medido no quadro do disparo de cada visual (hunter = Caçador, _f = Caçadora, _p = premium).
+const BOW_Y = { hunter: -160, hunter_f: -174, hunter_p: -165, hunter_f_p: -164 };
+const BOW_X = { hunter: 95, hunter_f: 55, hunter_p: 82, hunter_f_p: 55,
+  hunter_special: 60, hunter_f_special: 55, hunter_p_special: 62, hunter_f_p_special: 55 };
+function bowKey(c) { return charAnimKey(c, 'attack').replace(/_attack$/, ''); }
+function bowDY(c) { return BOW_Y[bowKey(c)] ?? -160; }
+function bowDX(c, anim) { const k = bowKey(c); return (anim && BOW_X[k + '_' + anim]) ?? BOW_X[k] ?? 95; }
 function artKey(cls, gender) { return gender === 'f' ? `${cls}_f_art` : `${cls}_art`; }
 
 function loadAnimSheets(scene) {

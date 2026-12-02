@@ -147,8 +147,8 @@ class Rival {
           sh.s.setScale(0.3, 0.13).setTint(0xffd36b).setRotation(0);
         }
       } else if (a.kind === 'arrow') {
-        Sfx.shoot(); this.fire('fx_arrow', fin ? 1600 : 1250, 0, mult, { dy: -128, dx: 110, scale: fin ? 1.3 : 1 });
-        if (fin && this.c.level >= 5) for (const ang of [-9, 9]) this.fire('fx_arrow', 1450, ang, mult * 0.7, { dy: -128, dx: 110, noAim: true, scale: 1.1 });
+        Sfx.shoot(); this.fire('fx_arrow', fin ? 1600 : 1250, 0, mult, { dy: bowDY(this.c), dx: bowDX(this.c), scale: fin ? 1.3 : 1 });
+        if (fin && this.c.level >= 5) for (const ang of [-9, 9]) this.fire('fx_arrow', 1450, ang, mult * 0.7, { dy: bowDY(this.c), dx: bowDX(this.c), noAim: true, scale: 1.1 });
       } else {
         Sfx.magic(); this.fire('fx_orb', fin ? 900 : 760, 0, mult, { dy: -138, dx: 105, scale: fin ? 1.45 : 1, trail: 0xb79bff });
       }
@@ -174,7 +174,7 @@ class Rival {
         if (Math.abs(p.x - this.x) < sk.radius + 40 && Math.abs(p.y - this.y) < 280) this.hitPlayer(sk.mult / 2);
       }));
     } else if (cls === 'hunter') {
-      cfg.shots.forEach((fr, i) => at(fr, () => { Sfx.shoot(); this.fire('fx_arrow', 1500, -6 + i * 3, sk.mult, { dy: -128, dx: 110, life: 1.2, pierce: true, noAim: true }); }));
+      cfg.shots.forEach((fr, i) => at(fr, () => { Sfx.shoot(); this.fire('fx_arrow', 1500, -6 + i * 3, sk.mult, { dy: bowDY(this.c), dx: bowDX(this.c, 'special'), life: 1.2, pierce: true, noAim: true }); }));
     } else {
       at(2, () => Sfx.play('fire_cast', 0.8, 0));
       at(cfg.hit, () => {
@@ -198,7 +198,7 @@ class Rival {
       if (this.dead || this.token !== tok || s.state === 'ended') return;
       if (cls === 'hunter') {
         Sfx.shoot();
-        const sh = this.fire('fx_arrow', 1350, 0, 2.0, { dy: -128, dx: 110, scale: 1.5, trail: 0xff9a3c, onHit: (x, y) => s.explosion(x, y) });
+        const sh = this.fire('fx_arrow', 1350, 0, 2.0, { dy: bowDY(this.c), dx: bowDX(this.c), scale: 1.5, trail: 0xff9a3c, onHit: (x, y) => s.explosion(x, y) });
         sh.s.setTint(0xffb060);
       } else {
         Sfx.play('warp_in', 0.6);
@@ -230,7 +230,7 @@ class Rival {
       s.time.delayedCall(110, () => {
         if (this.dead || s.state === 'ended') return;
         Sfx.shoot();
-        const sh = this.fire('fx_arrow', 1400, 0, 0.6, { dy: -128, dx: 90, face: f, scale: 1.2, trail: 0xe9ffd0, onHit: (x, y) => { s.netFx(x, y); s.slowPlayer(cfg.slow, cfg.slowT); } });
+        const sh = this.fire('fx_arrow', 1400, 0, 0.6, { dy: bowDY(this.c), dx: 90, face: f, scale: 1.2, trail: 0xe9ffd0, onHit: (x, y) => { s.netFx(x, y); s.slowPlayer(cfg.slow, cfg.slowT); } });
         sh.s.setTint(0xe9ffd0);
       });
     } else {
