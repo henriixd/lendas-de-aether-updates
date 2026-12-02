@@ -1335,6 +1335,10 @@ class SpriteSmooth {
     const spr = this.spr, g = this.ghost;
     if (!spr.active) { this.destroy(); return; }
     const key = spr.texture.key, fr = spr.frame.name, L = this.last;
+    if (spr.noSmooth) { // troca rápida de quadros (cambalhota): sem mistura, senão aparece um "fantasma" duplo
+      this.last = { key, fr, ox: spr.originX, oy: spr.originY, sx: spr.scaleX, sy: spr.scaleY };
+      this.t = this.dur; g.setVisible(false); return;
+    }
     if (L && Math.sign(L.sx) !== Math.sign(spr.scaleX)) this.t = this.dur; // virou de lado: sem mistura (ficaria espelhado)
     else if (L && (L.key !== key || L.fr !== fr)) {
       const animChange = L.key !== key;

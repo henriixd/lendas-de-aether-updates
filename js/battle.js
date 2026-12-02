@@ -6,6 +6,10 @@ const SEG = 2048;         // largura de cada "trecho" da fase (a câmera segue o
 const GRAVITY = 2350;
 const JUMP_V = -930;
 const MOVE_SPEED = 385;
+// FASES DINÂMICAS (Aventura): câmera mais afastada, fase aberta (sem trancar a tela), alturas com plataformas,
+// monstros espalhados (alguns em plataformas) que patrulham até verem o herói; pulo duplo com cambalhota.
+const DYN = { on: true, zoom: 0.65, top: -470, run: 1.12, aggro: 760, spawnAhead: 1500,
+  tiers: [GROUND_Y - 160, GROUND_Y - 320, GROUND_Y - 480] };
 // comportamento de cada monstro: alcance, avanço do golpe, pausa entre ataques
 const MONSTER_AI = {
   goblin:   { reach: 70,  hitW: 95,  lunge: 70,  minWind: 0.36, cd: [0.25, 0.6], turn: 0.14 },
@@ -66,6 +70,7 @@ class BattleScene extends Phaser.Scene {
     const def = PHASES[this.areaId][this.phase - 1];
     this.segments = [...def.screens.map(s => ({ list: s })), { list: [def.boss.type], boss: def.boss }];
     this.seg = 0; this.state = 'play'; this.paused = false;
+    this.dyn = DYN.on && this.scene.key === 'Battle'; this.camTop = this.dyn ? DYN.top : 0; this.bossArena = false;
     this.monsters = []; this.shots = []; this.eShots = []; this.hz = []; this.hitstop = 0; this.potUsed = 0; this.revived = false;
     this.input.addPointer(3);
 
@@ -76,19 +81,27 @@ class BattleScene extends Phaser.Scene {
     for (let i = 0, x = 0; x < total; i++, x += W) {
       const im = this.add.image(x + W / 2, H / 2, area.bg).setDisplaySize(W + 2, H + 4).setTint(area.tint);
       if (i % 2) im.setFlipX(true);
+      if (this.dyn) { // acima da tela original: o mesmo cenário espelhado de cabeça para baixo (copas das árvores), mais escuro
+        const up = this.add.image(x + W / 2, -H / 2 + 2, area.bg).setDisplaySize(W + 2, H + 4).setTint(area.tint).setFlipY(true);
+        if (i % 2) up.setFlipX(true);
+      }
+    }
+    if (this.dyn) { // escurece a parte de cima aos poucos (degradê), sem linha reta na emenda
+      const g = this.add.graphics();
+      g.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0.62, 0.62, 0, 0).fillRect(0, -H, total, H + 60);
     }
     // escurece a floresta ("sombria") e vinheta
-    this.add.rectangle(SEG * this.segments.length / 2, H / 2, SEG * this.segments.length, H, area.fog, 0.28);
+    this.add.rectangle(SEG * this.segments.length / 2, (H + this.camTop) / 2, SEG * this.segments.length, H - this.camTop, area.fog, 0.28);
     this.add.particles(0, 0, 'fx_dot', {
-      x: { min: 0, max: SEG * this.segments.length }, y: area.rising ? H + 10 : -10, lifespan: 9000, speedY: area.rising ? { min: -45, max: -20 } : area.snow ? { min: 40, max: 95 } : { min: 25, max: 60 },
+      x: { min: 0, max: SEG * this.segments.length }, y: area.rising ? H + 10 : this.camTop - 10, lifespan: 9000, speedY: area.rising ? { min: -45, max: -20 } : area.snow ? { min: 40, max: 95 } : { min: 25, max: 60 },
       speedX: { min: -30, max: 30 }, scale: { min: 0.25, max: 0.6 }, tint: area.leaves,
       alpha: { start: 0.8, end: 0.2 }, frequency: area.snow ? 70 : 180, rotate: { min: 0, max: 360 },
     }).setDepth(50);
     // câmera: segue o personagem com suavidade e olha um pouco à frente
     this.camTarget = this.add.zone(160, H / 2, 1, 1);
-    this.cameras.main.setBounds(0, 0, SEG, H);
-    this.cameras.main.startFollow(this.camTarget, true, 0.09, 0.09);
-    this.cameras.main.setDeadzone(90, 400); // pequenos movimentos não balançam a câmera
+    this.cameras.main.setBounds(0, this.camTop, this.dyn ? total : SEG, H - this.camTop);
+    this.cameras.main.startFollow(this.camTarget, true, 0.09, this.dyn ? 0.07 : 0.09);
+    this.cameras.main.setDeadzone(90, this.dyn ? 110 : 400); // pequenos movimentos não balançam a câmera
     this.lookAhead = 0;
 
     // ---------- jogador
@@ -97,8 +110,9 @@ class BattleScene extends Phaser.Scene {
     this.stats = { t0: this.time.now, dmg: 0, paused: 0 };
     this.buildHud();
     this.buildControls();
-    this.spawnSegment(0);
-    this.banner(`${area.name} — Fase ${this.phase}`, 'Derrote os monstros para avançar');
+    if (this.dyn) { this.setupUiCam(); this.dynSetup(); }
+    else this.spawnSegment(0);
+    this.banner(`${area.name} — Fase ${this.phase}`, this.dyn ? 'Explore a fase e derrote o chefe no final!' : 'Derrote os monstros para avançar');
   }
   // cria o personagem do jogador na posição x
   makePlayer(x0) {
@@ -145,7 +159,7 @@ class BattleScene extends Phaser.Scene {
     this.ssTxt = this.hud(txt(this, 32, 132, '', 15, '#9fdfff', { origin: [0, 0.5] }));
 
     this.hud(txt(this, W / 2, 20, this.hudTitle || `${this.area.name} • Fase ${this.phase}`, 22, COL.goldTxt, { origin: [0.5, 0], title: true }));
-    this.dots = this.dungeon ? [] : this.segments.map((s, i) => this.hud(txt(this, W / 2 + (i - 1) * 40, 58, s.boss ? '☠' : '●', 24, COL.dim, { origin: [0.5, 0] })));
+    this.dots = (this.dungeon || this.dyn) ? [] : this.segments.map((s, i) => this.hud(txt(this, W / 2 + (i - 1) * 40, 58, s.boss ? '☠' : '●', 24, COL.dim, { origin: [0.5, 0] })));
     this.bossUi = this.add.container(0, 0).setScrollFactor(0).setDepth(1001).setVisible(false);
     this.bossName = txt(this, W / 2, 96, '', 20, '#ffb3b3', { origin: [0.5, 0] });
     this.bossBar = bar(this, W / 2 - 260, 124, 520, 18, 0xa52a2a);
@@ -347,12 +361,14 @@ class BattleScene extends Phaser.Scene {
       range: t.range * (boss ? 1.45 : 1) * (boss && boss.final ? 1.2 : 1),
       state: 'enter', t: 0.6, x, sizeMul: bossMul * (opt.add ? 0.8 : 1), fpsMul: boss ? 0.9 : 1, anim: null,
       add: !!opt.add, skillT: 3.5,
+      y: opt.pl ? opt.pl.y : GROUND_Y, pl: opt.pl || null, home: x, calm: !!this.dyn && !boss && !opt.add,
     };
     if (opt.add) { m.hp = m.max = Math.round(ms.hp * 0.45); m.dmg = Math.round(ms.dmg * 0.7); }
+    if (opt.extra) { m.hp = m.max = Math.round(ms.hp * 0.6); m.dmg = Math.round(ms.dmg * 0.8); }
     m.height = MONSTER_H[type] * m.sizeMul;
     m.halfW = wm.w * wm.scale * m.sizeMul * 0.42;
-    m.shadow = this.add.ellipse(x, GROUND_Y, m.halfW * 2.2, 20, 0x000000, 0.45).setDepth(9);
-    m.spr = this.add.sprite(x + 120, GROUND_Y, `${type}_walk`).setDepth(15).setAlpha(0);
+    m.shadow = this.add.ellipse(x, m.y, m.halfW * 2.2, 20, 0x000000, 0.45).setDepth(9);
+    m.spr = this.add.sprite(x + (opt.pl ? 0 : 120), m.y, `${type}_walk`).setDepth(15).setAlpha(0);
     m.tint = boss ? (boss.final ? 0xc9a0ff : 0xffc0b0) : null;
     if (m.tint) m.spr.setTint(m.tint);
     m.sm = new SpriteSmooth(this, m.spr); m.turnK = 1; m.mv = 0; m.breath = Math.random() * 6;
@@ -428,7 +444,7 @@ class BattleScene extends Phaser.Scene {
         }
         if (dir && !(p.skidT > 0) && p.action !== 'attack' && p.action !== 'special' && p.action !== 'guard') p.face = dir;
         const slow = p.action === 'special' ? 0 : p.action === 'guard' ? SKILL3.warrior.move : p.action === 'hurt' ? 0.55 : p.action === 'attack' ? (p.ground ? 0.72 : 1) : 1;
-        const target = p.skidT > 0 ? 0 : dir * MOVE_SPEED * slow * (this.held.mag || 1) * (p.slowT > 0 ? p.slowMul : 1); // analógico: empurrar pouco = andar devagar
+        const target = p.skidT > 0 ? 0 : dir * MOVE_SPEED * (this.dyn ? DYN.run : 1) * slow * (this.held.mag || 1) * (p.slowT > 0 ? p.slowMul : 1); // analógico: empurrar pouco = andar devagar
         // acelera rápido, freia ainda mais rápido (resposta imediata)
         const acc = (p.skidT > 0 ? 2300 : p.ground ? (dir && Math.sign(target) === Math.sign(p.vx || target) ? 4200 : 7000) : 3800) * dt;
         if (p.ground && dir && p.vx * dir < -220) this.skid(); // virada brusca levanta poeira
@@ -440,6 +456,17 @@ class BattleScene extends Phaser.Scene {
           Sfx.play('jump', 0.6);
           this.dust(p.x, 6);
           this.squash(0.86, 1.14, 160);
+        } else if (this.dyn && p.bJump > 0 && !p.ground && !(p.jumps > 0) && !p.action) {
+          // 2º pulo no ar (fase dinâmica): um pouco mais baixo, com cambalhota e anel de ar sob os pés
+          p.vy = JUMP_V * 0.93; p.jumps = 1; p.bJump = 0; p.jumpCut = false;
+          // guerreiro/caçador: cambalhota com os quadros do rolamento desenhado; mago: círculo mágico sob os pés
+          p.flipKey = hasAnim(this.ak('roll')) ? this.ak('roll') : null; p.flipT = p.flipKey ? 0.36 : 0;
+          Sfx.play('jump', 0.5);
+          if (typeof FX !== 'undefined' && FX.ok(this)) {
+            if (p.flipKey) FX.pop(this, p.x, p.y + 6, 'ring', 0xffffff, 0.08, 0.5, 260, { alpha: 0.7, sy: 0.35 });
+            else { FX.magicCircle(this, p.x, p.y + 4, 0xb48cff, 0.55, 420, { sy: 0.28 }); Sfx.play('warp_out', 0.35); }
+          }
+          this.squash(0.9, 1.1, 120);
         }
         if (!jumpHeld && !p.ground && p.vy < -260 && !p.jumpCut) { p.vy *= 0.5; p.jumpCut = true; }
 
@@ -470,14 +497,15 @@ class BattleScene extends Phaser.Scene {
       }
       if (p.y >= floor) {
         const impact = p.vy;
-        p.y = floor; p.vy = 0; p.ground = true; p.airDash = 1; p.plat = plat;
+        p.y = floor; p.vy = 0; p.ground = true; p.airDash = 1; p.plat = plat; p.jumps = 0; p.flipT = 0;
         this.dust(p.x, 4, floor);
         if (impact > 500) { this.squash(1.14, 0.86, 140); Sfx.play('land', 0.6); }
       }
     }
     if (p.ground) p.coyote = 100;
     const segL = this.seg * SEG, cleared = this.monsters.length === 0;
-    if (this.state === 'play') {
+    if (this.state === 'play' && this.dyn) { const [bL, bR] = this.bnd(); p.x = Phaser.Math.Clamp(p.x, bL + 50, bR - 50); this.dynUpdate(); }
+    else if (this.state === 'play') {
       p.x = Phaser.Math.Clamp(p.x, segL + 50, segL + SEG - (cleared ? 20 : 50));
       if (cleared && this.seg < this.segments.length - 1 && p.x >= segL + SEG - 70) this.nextSegment();
     }
@@ -493,8 +521,9 @@ class BattleScene extends Phaser.Scene {
       if (p.anim === 'walk') p.spr.anims.timeScale = this.state === 'transition' ? 1 : Phaser.Math.Clamp(Math.abs(p.vx) / MOVE_SPEED, 0.55, 1.15);
       else if (p.spr.anims.timeScale !== 1) p.spr.anims.timeScale = 1;
       // virada suave (~0,08 s) em vez de espelhar de uma vez
-      p.turn = approachVal(p.turn ?? p.face, p.face, dt * 24);
-      const tv = (p.turn < 0 ? -1 : 1) * Math.max(0.18, Math.abs(p.turn));
+      // virada instantânea (a virada "suave" achatava o boneco na largura e parecia papelão)
+      p.turn = p.face;
+      const tv = p.face;
       // movimento secundário: respiração parado, balanço dos passos, estica no ar
       let bx = 1, by = 1, bob = 0;
       p.breath = (p.breath || 0) + dt;
@@ -509,6 +538,15 @@ class BattleScene extends Phaser.Scene {
         : !p.ground ? Phaser.Math.Clamp(p.vx / MOVE_SPEED, -1, 1) * 5 + (p.vy < 0 ? -2 : 3) * p.face
         : (!p.action && moving ? Phaser.Math.Clamp(p.vx / MOVE_SPEED, -1, 1) * 8 + p.accLean * 4 : 0); // correndo: tronco à frente (V2)
       p.spr.angle = Phaser.Math.Linear(p.spr.angle, lean, Math.min(1, dt * (p.skidT > 0 ? 26 : 14)));
+      if (p.flipT > 0 && p.flipKey && !p.action && !p.ground) { // cambalhota: quadros 2→6 do rolamento (corpo encolhido girando)
+        p.flipT -= dt;
+        const mt = ANIM_META[p.flipKey], fr = Math.min(6, 2 + Math.floor((1 - Math.max(0, p.flipT) / 0.36) * 5));
+        if (p.anim !== 'flip') { p.anim = 'flip'; p.spr.anims.stop(); p.spr.setOrigin(mt.ox, mt.oy); p.baseScale = mt.scale; p.spr.noSmooth = true; }
+        if (p.airFrame !== 'f' + fr) { p.airFrame = 'f' + fr; p.spr.setTexture(p.flipKey, fr); }
+        p.spr.angle = 0;
+        if (p.flipT <= 0) { p.anim = null; p.airFrame = null; p.spr.noSmooth = false; }
+      } else if (p.anim === 'flip') { p.anim = null; p.airFrame = null; p.flipT = 0; p.spr.noSmooth = false; }
+      if (p.spr.noSmooth && p.anim !== 'flip') p.spr.noSmooth = false;
       p.spr.setScale(p.baseScale * tv * p.sx * bx, p.baseScale * p.sy * by);
       p.spr.setAlpha(p.inv > 0 && p.action !== 'special' ? (Math.floor(time / 70) % 2 ? 0.45 : 1) : 1);
     }
@@ -516,7 +554,7 @@ class BattleScene extends Phaser.Scene {
     p.shadow.x = p.x; p.shadow.y = fl; p.shadow.setScale(Math.max(0.3, 1 - (fl - p.y) / 500));
     // alvo da câmera: um pouco à frente para onde o personagem olha
     this.lookAhead = Phaser.Math.Linear(this.lookAhead, p.face * 150, Math.min(1, dt * 2.5));
-    this.camTarget.x = p.x + this.lookAhead; this.camTarget.y = H / 2;
+    this.camTarget.x = p.x + this.lookAhead; this.camTarget.y = this.dyn ? p.y - 120 : H / 2;
 
     this.updateMonsters(dt, delta);
     this.updateShots(dt);
@@ -661,9 +699,9 @@ class BattleScene extends Phaser.Scene {
       Sfx.play('warp_out', 0.8);
       this.warpFx(p.x, p.y);
       if (this.ch.level >= 5) this.arcaneBurst(p.x, p.y);
-      const segL = this.seg * SEG;
+      const [bL, bR] = this.bnd();
       p.dash.from = p.x;
-      p.dash.to = Phaser.Math.Clamp(p.x + dir * D.dist, segL + 50, segL + SEG - 50);
+      p.dash.to = Phaser.Math.Clamp(p.x + dir * D.dist, bL + 50, bR - 50);
       const wk = `${this.animBase}_warp`;
       if (hasAnim(wk)) { // dissolve em partículas (SpriteCook) e reaparece com a animação ao contrário
         const mt = ANIM_META[wk];
@@ -1091,7 +1129,7 @@ class BattleScene extends Phaser.Scene {
     if (m.rival) return this.slowRival(m, mul, secs);
     if (m.hp <= 0 || m.state === 'dead') return;
     m.slowT = Math.max(m.slowT || 0, secs * (m.boss ? 0.6 : 1)); m.slowMul = mul;
-    this.floatText(m.x, GROUND_Y - m.height - 40, 'LENTO!', '#9fdfff', 20);
+    this.floatText(m.x, m.y - m.height - 40, 'LENTO!', '#9fdfff', 20);
   }
   slowRival() {}
   // empurra o monstro para longe (chefe resiste mais) e interrompe o ataque dele
@@ -1099,7 +1137,7 @@ class BattleScene extends Phaser.Scene {
     if (m.rival) return;
     if (m.hp <= 0 || m.state === 'dead') return;
     if (!m.boss && (m.state === 'windup' || m.state === 'strike' || m.state === 'recombo')) { this.clearWarn(m); m.state = 'cool'; m.t = 0.5; m.yOff = 0; this.monAnim(m, 'idle'); }
-    const segL = this.seg * SEG, to = Phaser.Math.Clamp(m.x + dir * dist * (m.boss ? 0.35 : 1), segL + 60, segL + SEG - 60);
+    const [bL, bR] = this.bnd(), to = Phaser.Math.Clamp(m.x + dir * dist * (m.boss ? 0.35 : 1), bL + 60, bR - 60);
     this.tweens.add({ targets: m, x: to, duration: 280, ease: 'Quad.out' });
   }
   // o jogador ficou lento (rede do caçador / nova do mago adversários)
@@ -1143,7 +1181,7 @@ class BattleScene extends Phaser.Scene {
     if (m.state === 'windup' || m.state === 'strike' || m.state === 'skill' || m.state === 'recombo') { m.state = 'cool'; m.t = 0.3; m.yOff = 0; m.skillUpd = null; m.mv = 0; }
     m.spr.anims.pause(); m.spr.setTint(m.frozenTint);
     if (stun) { // estrelinhas girando sobre a cabeça
-      if (!m.stunFx) m.stunFx = [0, 1, 2].map(() => this.add.image(m.x, GROUND_Y - m.height, 'ui_star').setDisplaySize(24, 24).setDepth(46));
+      if (!m.stunFx) m.stunFx = [0, 1, 2].map(() => this.add.image(m.x, m.y - m.height, 'ui_star').setDisplaySize(24, 24).setDepth(46));
     } else Sfx.play('warp_out', 0.4);
   }
   stunMonster(m, secs) { this.freezeMonster(m, secs, true); }
@@ -1218,7 +1256,7 @@ class BattleScene extends Phaser.Scene {
       face, dx: 150, dy: -128, scale: 1.7, life: 1.9, trail: 0xff9a3c, hitR: 30, knock: 70,
       onHit: (m) => {
         this.hitMonster(m, this.rollDmg(sk.mult), 70);
-        this.explosion(m.x, GROUND_Y - m.height * 0.55);
+        this.explosion(m.x, m.y - m.height * 0.55);
       },
     });
     sh.s.setBlendMode('NORMAL');
@@ -1248,7 +1286,7 @@ class BattleScene extends Phaser.Scene {
     m.hp -= dmg;
     this.p.mp = Math.min(100, this.p.mp + 7);
     if (crit || opt.stagger) Sfx.play('hit_heavy', 0.9); else Sfx.hit();
-    this.floatText(m.x, GROUND_Y - m.height - 10, crit ? `${dmg}!` : `${dmg}`, crit ? '#ffd23f' : '#ffffff', crit ? 34 : 26);
+    this.floatText(m.x, (m.y ?? GROUND_Y) - m.height - 10, crit ? `${dmg}!` : `${dmg}`, crit ? '#ffd23f' : '#ffffff', crit ? 34 : 26);
     m.spr.setTintFill(0xffffff);
     this.time.delayedCall(70, () => { if (m.spr.active) { m.spr.clearTint(); if (m.frozen > 0) m.spr.setTint(m.frozenTint || 0x9fdfff); else if (m.tint) m.spr.setTint(m.tint); } });
     if (m.state === 'enter') { this.tweens.killTweensOf(m.spr); m.spr.setAlpha(1); m.state = 'cool'; m.t = 0.3; }
@@ -1265,9 +1303,9 @@ class BattleScene extends Phaser.Scene {
       // monstro comum se encolhe com o golpe (animação de dano)
       if (!m.boss && m.hp > 0 && !(m.frozen > 0) && hasAnim(`${m.type}_hurt`)) { m.anim = null; this.monAnim(m, 'hurt'); }
     }
-    this.burst(m.x - dir * m.halfW * 0.5, GROUND_Y - m.height * 0.55, 0xffe3a0, crit ? 10 : 5);
+    this.burst(m.x - dir * m.halfW * 0.5, (m.y ?? GROUND_Y) - m.height * 0.55, 0xffe3a0, crit ? 10 : 5);
     FX.hitFlash(this, m.x - dir * m.halfW * 0.5, (m.y ?? GROUND_Y) - m.height * 0.55, 0xffe6b0, crit || opt.stagger ? 1.4 : 1);
-    this.blood(m.x - dir * m.halfW * 0.3, GROUND_Y - m.height * 0.55, dir, crit || opt.stagger ? 16 : 9, BLOOD[m.type]);
+    this.blood(m.x - dir * m.halfW * 0.3, (m.y ?? GROUND_Y) - m.height * 0.55, dir, crit || opt.stagger ? 16 : 9, BLOOD[m.type]);
     if (m.hp <= 0) this.killMonster(m);
   }
   killMonster(m) {
@@ -1280,13 +1318,14 @@ class BattleScene extends Phaser.Scene {
     this.tweens.killTweensOf(m);
     m.spr.clearTint(); if (m.tint) m.spr.setTint(m.tint);
     this.monAnim(m, 'death'); m.spr.anims.timeScale = 1;
-    m.spr.x = m.x; m.spr.y = GROUND_Y;
+    m.spr.x = m.x; m.spr.y = m.y;
     m.spr.setScale(m.baseScale * (this.p.x > m.x ? -1 : 1), m.baseScale);
     this.tweens.add({ targets: [m.spr, m.shadow], alpha: 0, delay: monsterDeathMs(m.type) + 250, duration: 450,
       onComplete: () => { m.spr.destroy(); m.shadow.destroy(); } });
-    this.burst(m.x, GROUND_Y - m.height / 2, 0x9b8a6a, 16);
-    for (let i = 0; i < (m.boss ? 10 : 4); i++) this.coin(m.x, GROUND_Y - m.height / 2);
+    this.burst(m.x, m.y - m.height / 2, 0x9b8a6a, 16);
+    for (let i = 0; i < (m.boss ? 10 : 4); i++) this.coin(m.x, m.y - m.height / 2);
     this.monsters = this.monsters.filter(o => o !== m);
+    if (this.dyn) { if (m.boss && !m.add && this.state === 'play') this.time.delayedCall(700, () => { if (this.state === 'play') this.victory(); }); return; }
     if (this.monsters.length === 0) this.time.delayedCall(450, () => this.segmentCleared());
   }
   hurtPlayer(dmg, srcX, o = {}) {
@@ -1328,7 +1367,7 @@ class BattleScene extends Phaser.Scene {
   // ======================================================== IA DOS MONSTROS
   // cada monstro: aproxima rápido → avisa (!) → golpe com avanço → recupera
   updateMonsters(dt, delta) {
-    const p = this.p, segL = this.seg * SEG;
+    const p = this.p, [bL, bR] = this.bnd();
     const alive = this.monsters.filter(m => m.state !== 'dead' && !m.rival);
     // não deixa os monstros ficarem um em cima do outro
     for (let i = 0; i < alive.length; i++) for (let j = i + 1; j < alive.length; j++) {
@@ -1342,7 +1381,7 @@ class BattleScene extends Phaser.Scene {
       const ai = m.ai, dx = p.x - m.x, dist = Math.abs(dx), want = Math.sign(dx) || 1;
       m.t -= dt; m.stun -= dt;
       const slowK = m.slowT > 0 ? m.slowMul : 1;
-      if (m.slowT > 0) { m.slowT -= dt; if (Math.random() < 0.25) this.iceDot(m.x, GROUND_Y - Phaser.Math.Between(0, m.height)); }
+      if (m.slowT > 0) { m.slowT -= dt; if (Math.random() < 0.25) this.iceDot(m.x, m.y - Phaser.Math.Between(0, m.height)); }
       let moving = false;
       if (this.state !== 'play' && m.state !== 'enter') { if (m.state !== 'cool') { m.state = 'cool'; this.clearWarn(m); } m.t = Math.max(m.t, 0.3); }
       if (m.frozen > 0) {
@@ -1353,6 +1392,17 @@ class BattleScene extends Phaser.Scene {
         case 'enter': if (m.t <= 0) m.state = 'approach'; moving = true; break;
         case 'approach': {
           if (m.stun > 0) break;
+          if (m.calm) {
+            const sees = dist < DYN.aggro && Math.abs(p.y - m.y) < 400;
+            if (sees || m.hp < m.max) { m.calm = false; m.look = want; this.alertFx(m); }
+            else {
+              if (!m.patrolDir) m.patrolDir = Math.random() < 0.5 ? -1 : 1;
+              const cx = m.pl ? m.pl.x : m.home, lim = m.pl ? Math.max(30, m.pl.w / 2 - 40) : 170;
+              if ((m.x - cx) * m.patrolDir > lim) m.patrolDir *= -1;
+              m.look = m.patrolDir; m.want = m.patrolDir * m.speed * 0.32;
+              break;
+            }
+          }
           if (m.boss && this.state === 'play') { m.skillT -= dt; if (m.skillT <= 0) { m.skillT = Phaser.Math.FloatBetween(5, 7) * (m.final ? 0.75 : 1); if (this.bossSkill(m)) break; } }
           // vira com um pequeno atraso (passar por trás dele com a cambalhota dá uma brecha)
           if (want !== m.look) { m.turnT += dt; if (m.turnT > ai.turn) { m.look = want; m.turnT = 0; } break; }
@@ -1375,9 +1425,9 @@ class BattleScene extends Phaser.Scene {
           if (ai.pounce || m.hop) m.yOff = -Math.sin(Math.min(1, k) * Math.PI) * (m.hop ? m.hop : 95);
           // janela de acerto do golpe
           if (!m.didHit && m.strikeT <= m.strikeDur + 0.05) {
-            const fx = (p.x - m.x) * m.face, h = GROUND_Y - p.y;
+            const fx = (p.x - m.x) * m.face, h = m.y - p.y;
             const inX = fx > -40 && fx < m.halfW + ai.hitW;
-            const inY = (ai.pounce || m.hop) ? h < 240 : h < 85; // golpes baixos: pular desvia
+            const inY = (ai.pounce || m.hop) ? (h < 240 && h > -70) : (h < 85 && h > -70); // golpes baixos: pular desvia; quem está embaixo não é atingido
             if (inX && inY) { m.didHit = true; this.hurtPlayer(m.dmg, m.x); }
           }
           if (m.strikeT >= m.strikeDur) {
@@ -1408,7 +1458,8 @@ class BattleScene extends Phaser.Scene {
         if (Math.abs(m.mv) > 25) moving = true;
       } else m.mv = 0;
       m.want = 0;
-      m.x = Phaser.Math.Clamp(m.x, segL + 60, segL + SEG - 60);
+      m.x = Phaser.Math.Clamp(m.x, bL + 60, bR - 60);
+      if (m.pl) m.x = Phaser.Math.Clamp(m.x, m.pl.x - m.pl.w / 2 + 26, m.pl.x + m.pl.w / 2 - 26); // não cai da plataforma
       const flinching = m.anim === 'hurt' && m.spr.anims.isPlaying;
       if (!flinching && !(m.frozen > 0) && (m.state === 'approach' || m.state === 'cool' || m.state === 'enter' || (m.state === 'recover' && m.anim === 'hurt'))) this.monAnim(m, moving ? 'walk' : 'idle');
       if (m.anim === 'walk') m.spr.anims.timeScale = m.fpsMul * Phaser.Math.Clamp(m.speed / m.baseSpeed, 0.8, 1.6) * (m.state === 'approach' || m.state === 'cool' ? Phaser.Math.Clamp(Math.abs(m.mv) / (m.speed || 1), 0.5, 1) : 1);
@@ -1418,18 +1469,18 @@ class BattleScene extends Phaser.Scene {
       let bx = 1, by = 1, bob = 0;
       if (m.anim === 'idle' && !(m.frozen > 0)) { const b = Math.sin(m.breath * 3); by += b * 0.02; bx -= b * 0.01; }
       if (m.anim === 'walk') bob = Math.abs(Math.sin(m.breath * 9)) * 2.5 * Math.min(1, Math.abs(m.mv) / 120);
-      m.turnK = approachVal(m.turnK, look > 0 ? -1 : 1, dt * 18);
-      const tk = (m.turnK < 0 ? -1 : 1) * Math.max(0.2, Math.abs(m.turnK));
-      if (m.state !== 'enter') { m.spr.x = m.x; m.spr.y = GROUND_Y + (m.yOff || 0) - bob; m.spr.angle = ai.pounce && m.state === 'strike' ? -m.face * 8 : (moving ? Phaser.Math.Clamp(m.mv / 600, -1, 1) * 3 : 0); }
+      m.turnK = look > 0 ? -1 : 1; // virada instantânea (sem achatar)
+      const tk = m.turnK;
+      if (m.state !== 'enter') { m.spr.x = m.x; m.spr.y = m.y + (m.yOff || 0) - bob; m.spr.angle = ai.pounce && m.state === 'strike' ? -m.face * 8 : (moving ? Phaser.Math.Clamp(m.mv / 600, -1, 1) * 3 : 0); }
       m.spr.setScale(m.baseScale * tk * bx, m.baseScale * by);
       m.sm.update(dt);
-      if (m.stunFx) m.stunFx.forEach((st, i) => { const a = this.time.now / 160 + i * 2.09; st.setPosition(m.x + Math.cos(a) * 30, GROUND_Y + (m.yOff || 0) - m.height - 14 + Math.sin(a) * 7).setAngle(a * 40); });
+      if (m.stunFx) m.stunFx.forEach((st, i) => { const a = this.time.now / 160 + i * 2.09; st.setPosition(m.x + Math.cos(a) * 30, m.y + (m.yOff || 0) - m.height - 14 + Math.sin(a) * 7).setAngle(a * 40); });
       // fúria: acertado de longe, o monstro corre até o jogador
       if (m.rage > 0) { m.rage -= dt; if (moving && Math.random() < 0.4) this.dust(m.x - Math.sign(m.mv) * m.halfW, 1); }
-      m.shadow.x = m.x; m.shadow.setScale(1 + (m.yOff || 0) / 300);
-      if (m.warn) { m.warn.x = m.x; m.warn.y = GROUND_Y - m.height - 40 + (m.yOff || 0); }
+      m.shadow.x = m.x; m.shadow.y = m.y; m.shadow.setScale(1 + (m.yOff || 0) / 300);
+      if (m.warn) { m.warn.x = m.x; m.warn.y = m.y - m.height - 40 + (m.yOff || 0); }
       if (m.bar) {
-        const w = 90, x = m.x - w / 2, y = GROUND_Y - m.height - 22;
+        const w = 90, x = m.x - w / 2, y = m.y - m.height - 22;
         m.bar.clear().fillStyle(0x000000, 0.7).fillRect(x - 2, y - 2, w + 4, 11).fillStyle(0xd43b3b).fillRect(x, y, w * Math.max(0, m.hp / m.max), 7);
       }
     }
@@ -1438,7 +1489,7 @@ class BattleScene extends Phaser.Scene {
     const ai = m.ai;
     m.state = 'windup'; m.face = m.look; m.poise = 0; m.didHit = false;
     // jogador em cima da plataforma: monstros ágeis pulam para alcançar; os pesados usam o golpe de área
-    const ph = GROUND_Y - this.p.y;
+    const ph = m.y - this.p.y;
     m.hop = (!ai.pounce && !ai.heavy && ph > 90) ? Math.min(230, ph + 60) : 0;
     // tempo até o quadro do golpe (mínimo para dar tempo de reagir)
     const hitS = monsterHitMs(m.type) / 1000 / m.fpsMul;
@@ -1450,7 +1501,7 @@ class BattleScene extends Phaser.Scene {
     m.spr.setTint(0xff8a8a);
     this.time.delayedCall(140, () => { if (m.spr.active && m.state !== 'dead') { m.spr.clearTint(); if (m.tint) m.spr.setTint(m.tint); } });
     this.clearWarn(m);
-    m.warn = txt(this, m.x, GROUND_Y - m.height - 40, '!', 44, '#ff4040', { origin: 0.5, stroke: 6 }).setDepth(45).setScale(0.6);
+    m.warn = txt(this, m.x, m.y - m.height - 40, '!', 44, '#ff4040', { origin: 0.5, stroke: 6 }).setDepth(45).setScale(0.6);
     this.tweens.add({ targets: m.warn, scale: 1.15, duration: 140, ease: 'Back.out' });
     Sfx.play(m.boss ? 'boss_roar' : 'warn', m.boss ? 0.55 : 0.5);
   }
@@ -1502,6 +1553,7 @@ class BattleScene extends Phaser.Scene {
   // ======================================================== PLATAFORMAS
   buildPlatforms() {
     this.plats = [];
+    if (this.dyn) return this.buildDynPlatforms();
     const PY = GROUND_Y - 165;
     const layouts = [
       [{ x: 640, w: 300 }],
@@ -1573,7 +1625,7 @@ class BattleScene extends Phaser.Scene {
       this.monAnim(m, 'attack'); m.t = 1.3; Sfx.play('swing_heavy', 0.7);
       [-170, 0, 170].forEach((off, i) => this.time.delayedCall(220 + i * 160, () => {
         if (!alive()) return;
-        const tx = Phaser.Math.Clamp(p.x + off, this.seg * SEG + 60, this.seg * SEG + SEG - 60);
+        const tx = Phaser.Math.Clamp(p.x + off, this.bnd()[0] + 60, this.bnd()[1] - 60);
         const z = this.hazard(tx, { w: 85, h: 150, delay: 0.75, dmg: dmg * 0.9, fx: (zz) => this.explosion(zz.x, GROUND_Y - 40) });
         // bomba voando até o alvo
         const b = this.add.circle(m.x, GROUND_Y - m.height * 0.7, 12, 0x222222).setStrokeStyle(3, 0xffa040).setDepth(26);
@@ -1586,14 +1638,14 @@ class BattleScene extends Phaser.Scene {
       const n = m.type === 'slime' ? 2 : 1;
       for (let i = 0; i < n; i++) this.time.delayedCall(350 + i * 200, () => {
         if (!alive()) return;
-        const x = Phaser.Math.Clamp(m.x + (i ? -1 : 1) * 160, this.seg * SEG + 80, this.seg * SEG + SEG - 80);
+        const x = Phaser.Math.Clamp(m.x + (i ? -1 : 1) * 160, this.bnd()[0] + 80, this.bnd()[1] - 80);
         this.spawnMonster(m.kind || m.type, x, null, { add: true });
         this.burst(x, GROUND_Y - 60, 0xb07aff, 14);
       });
     } else if (k === 'charge') {
       // agacha e avisa, depois atravessa a arena correndo — pule por cima ou role
       this.monAnim(m, 'idle'); m.t = 3; Sfx.play('growl', 0.8);
-      const dir = m.look, segL = this.seg * SEG, endX = dir > 0 ? segL + SEG - 120 : segL + 120;
+      const dir = m.look, [bL, bR] = this.bnd(), endX = dir > 0 ? bR - 120 : bL + 120;
       const line = this.add.rectangle((m.x + endX) / 2, GROUND_Y - 30, Math.abs(endX - m.x), 50, 0xff3030, 0.22).setDepth(9);
       this.tweens.add({ targets: line, alpha: 0.5, duration: 120, yoyo: true, repeat: 3, onComplete: () => line.destroy() });
       let tt = 0, hit = false;
@@ -1610,7 +1662,7 @@ class BattleScene extends Phaser.Scene {
       this.monAnim(m, 'attack'); m.t = 1.4; Sfx.play('spores', 0.9);
       const offs = Phaser.Utils.Array.Shuffle([-260, -130, 0, 130, 260]);
       offs.forEach((off, i) => {
-        const tx = Phaser.Math.Clamp(p.x + off, this.seg * SEG + 60, this.seg * SEG + SEG - 60);
+        const tx = Phaser.Math.Clamp(p.x + off, this.bnd()[0] + 60, this.bnd()[1] - 60);
         this.hazard(tx, { w: 60, h: 230, delay: 0.7 + i * 0.12, life: 0.5, dmg: dmg * 0.7, color: 0x9bd34a, fx: (z) => {
           const c = this.add.image(z.x, GROUND_Y - 90, 'fx_glow').setTint(0x9bd34a).setScale(0.3, 1).setAlpha(0.8).setDepth(24);
           this.tweens.add({ targets: c, scaleX: 0.9, scaleY: 1.6, alpha: 0, duration: 520, onComplete: () => c.destroy() });
@@ -1626,7 +1678,7 @@ class BattleScene extends Phaser.Scene {
     } else if (k === 'leap') {
       // salto gigante até onde o jogador está; ao cair, onda para os dois lados
       this.monAnim(m, 'attack'); m.t = 3; Sfx.play('growl', 0.8);
-      const x0 = m.x, tx = Phaser.Math.Clamp(p.x, this.seg * SEG + 100, this.seg * SEG + SEG - 100);
+      const x0 = m.x, tx = Phaser.Math.Clamp(p.x, this.bnd()[0] + 100, this.bnd()[1] - 100);
       const z = this.hazard(tx, { w: 120, h: 160, delay: 0.85, life: 0.15, dmg: dmg * 1.1 });
       let tt = 0;
       m.skillUpd = (dt) => {
@@ -1668,8 +1720,133 @@ class BattleScene extends Phaser.Scene {
   }
 
   // ======================================================== FLUXO DA FASE
+  // ======================================================== FASE DINÂMICA
+  // limites onde herói e monstros podem andar: trecho atual (fase clássica) ou a fase toda / arena do chefe
+  bnd() {
+    if (!this.dyn) return [this.seg * SEG, this.seg * SEG + SEG];
+    const total = SEG * this.segments.length;
+    return this.bossArena ? [total - SEG, total] : [0, total];
+  }
+  // câmera só do HUD (botões, barras): a câmera do mundo afasta (zoom), o HUD continua do mesmo tamanho
+  setupUiCam() {
+    const main = this.cameras.main;
+    main.setZoom(DYN.zoom);
+    this.uiCam = this.cameras.add(0, 0, W, H).setName('hud');
+    const assign = () => {
+      for (const o of this.children.list) {
+        const ui = o.scrollFactorX === 0;
+        if (o._ui !== ui) { o._ui = ui; o.cameraFilter = ui ? main.id : this.uiCam.id; }
+      }
+    };
+    assign();
+    this.events.on('postupdate', assign);
+    this.events.once('shutdown', () => this.events.off('postupdate', assign));
+  }
+  // plataformas em 3 alturas, em desenhos diferentes por trecho (escada, ilhas, torre)
+  buildDynPlatforms() {
+    const T = DYN.tiers, n = this.segments.length;
+    const LAYOUTS = [
+      [[420, 0, 300], [760, 1, 260], [1100, 2, 300], [1480, 1, 280], [1820, 0, 300]],         // escada
+      [[480, 0, 360], [940, 1, 300], [1380, 0, 340], [1760, 1, 280], [1180, 2, 240]],         // ilhas
+      [[560, 0, 320], [820, 1, 260], [560, 2, 300], [1380, 0, 380], [1660, 1, 260]],          // torre
+    ];
+    for (let i = 0; i < n; i++) {
+      const boss = !!this.segments[i].boss;
+      const lay = boss ? [[430, 0, 280], [1620, 0, 280], [1025, 1, 300]] : LAYOUTS[(this.phase + i) % LAYOUTS.length];
+      for (const [x, t, w] of lay) {
+        if (i === 0 && x < 500) continue; // começo livre
+        this.addPlat(i * SEG + x, T[t], w);
+      }
+    }
+  }
+  addPlat(x, y, w) {
+    const pl = { x, y, w }, key = this.area.plat;
+    if (key && this.textures.exists(key)) {
+      const im = this.add.image(x, y, key).setDepth(8);
+      const k = (w + 30) / im.width; im.setScale(k).setOrigin(0.5, PLAT_TOP[key] || 0.18);
+    } else {
+      const g = this.add.graphics().setDepth(8);
+      g.fillStyle(0x3b2f22).fillRoundedRect(x - w / 2, y, w, 30, 8).fillStyle(0x4f7a2e).fillRoundedRect(x - w / 2 - 4, y - 4, w + 8, 12, 6);
+    }
+    if (y > GROUND_Y - 200) this.add.ellipse(x, GROUND_Y, w * 0.9, 18, 0x000000, 0.22).setDepth(7);
+    this.plats.push(pl);
+    return pl;
+  }
+  // espalha os monstros de cada trecho pela fase (alguns em plataformas); eles só aparecem quando o herói chega perto
+  dynSetup() {
+    this.dynZones = [];
+    const n = this.segments.length;
+    for (let i = 0; i < n - 1; i++) {
+      const list = this.segments[i].list, span = SEG - 760;
+      const plats = this.plats.filter(pl => pl.x > i * SEG + 300 && pl.x < (i + 1) * SEG - 150 && pl.w >= 260);
+      list.forEach((type, j) => {
+        let x = i * SEG + 640 + (list.length > 1 ? j * span / (list.length - 1) : span / 2) + Phaser.Math.Between(-60, 60);
+        let pl = null;
+        const ai = MONSTER_AI[MONSTERS[type].base || type] || {};
+        const canPlat = !ai.wave && !ai.spores && !ai.heavy && !ai.pounce;
+        if (canPlat && plats.length && (j % 2 === 1 || Math.random() < 0.3)) {
+          pl = Phaser.Utils.Array.RemoveRandomElement(plats);
+          x = pl.x;
+        }
+        this.dynZones.push({ x, type, pl, done: false });
+      });
+      // + 2 monstros extras (mais fracos) por trecho, de preferência nas plataformas
+      for (let k = 0; k < 2; k++) {
+        const type = Phaser.Utils.Array.GetRandom(list), ai = MONSTER_AI[MONSTERS[type].base || type] || {};
+        const canPlat = !ai.wave && !ai.spores && !ai.heavy && !ai.pounce;
+        const pl = canPlat && plats.length ? Phaser.Utils.Array.RemoveRandomElement(plats) : null;
+        const x = pl ? pl.x : i * SEG + Phaser.Math.Between(500, SEG - 200);
+        this.dynZones.push({ x, type, pl, done: false, extra: true });
+      }
+    }
+    this.dynZones.sort((a, b) => a.x - b.x);
+    // ouro no alto: moedas nas plataformas altas (quem sobe ganha)
+    this.loot = [];
+    // todas as moedas juntas valem ~40% do ouro da vitória da fase (as mais altas valem mais)
+    const spots = [];
+    for (const pl of this.plats) {
+      if (pl.x > SEG * (n - 1)) continue;
+      const tier = DYN.tiers.indexOf(pl.y);
+      const nCoins = tier === 2 ? 5 : tier === 1 ? 3 : (Math.random() < 0.35 ? 2 : 0);
+      for (let c = 0; c < nCoins; c++) {
+        const x = pl.x + (c - (nCoins - 1) / 2) * 42, y = pl.y - 46;
+        spots.push({ x, y, w: tier + 1, c });
+      }
+    }
+    const pg = phaseRewards(this.phase, this.areaId).gold, wsum = spots.reduce((t, sp) => t + sp.w, 0) || 1;
+    for (const sp of spots) {
+      const im = this.add.image(sp.x, sp.y, 'ui_icon_coin').setDisplaySize(34, 34).setDepth(14);
+      this.tweens.add({ targets: im, y: sp.y - 8, duration: 700 + sp.c * 60, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+      this.loot.push({ im, x: sp.x, y: sp.y, gold: Math.max(1, Math.round(pg * 0.4 * sp.w / wsum)) });
+    }
+  }
+  dynUpdate() {
+    const p = this.p, total = SEG * this.segments.length;
+    for (const z of this.dynZones) if (!z.done && z.x < p.x + DYN.spawnAhead) { z.done = true; this.spawnMonster(z.type, z.x, null, { pl: z.pl, extra: z.extra }); }
+    // pegar moedas encostando nelas
+    for (const l of this.loot) {
+      if (l.got || Math.abs(l.x - p.x) > 50 || Math.abs((l.y + 46) - p.y) > 90) continue;
+      l.got = true; this.ch.gold += l.gold; this.lootGold = (this.lootGold || 0) + l.gold; Sfx.coin();
+      this.tweens.killTweensOf(l.im);
+      this.tweens.add({ targets: l.im, y: l.y - 60, alpha: 0, scale: l.im.scale * 1.4, duration: 300, onComplete: () => l.im.destroy() });
+      this.floatText(l.x, l.y - 30, `+${l.gold}`, '#ffd23f', 22);
+    }
+    // chegou na arena do chefe: a câmera fecha nela e o chefe aparece
+    if (!this.bossArena && p.x > total - SEG + 360) {
+      this.bossArena = true;
+      for (const m of [...this.monsters]) if (m.x < total - SEG) { m.spr.destroy(); m.shadow.destroy(); if (m.bar) m.bar.destroy(); if (m.sm) m.sm.destroy(); this.clearWarn(m); this.monsters = this.monsters.filter(o => o !== m); }
+      this.cameras.main.setBounds(total - SEG, this.camTop, SEG, H - this.camTop);
+      this.seg = this.segments.length - 1;
+      this.spawnSegment(this.seg);
+    }
+  }
+  // "!" vermelho quando um monstro calmo vê o herói
+  alertFx(m) {
+    const t = txt(this, m.x, m.y - m.height - 30, '!', 40, '#ff5050', { origin: 0.5, stroke: 6 }).setDepth(46);
+    this.tweens.add({ targets: t, y: t.y - 30, alpha: 0, duration: 600, onComplete: () => t.destroy() });
+  }
   segmentCleared() {
-    if (this.state !== 'play') return;
+    if (this.state !== 'play' || this.dyn) return;
     if (this.seg === this.segments.length - 1) return this.victory();
     this.goArrow.setVisible(true); this.goTxt.setVisible(true);
     this.tweens.add({ targets: this.goTxt, alpha: 0.3, duration: 400, yoyo: true, repeat: -1 });

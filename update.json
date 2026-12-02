@@ -1,7 +1,7 @@
 {
- "build": 25,
- "version": "0.6.8",
+ "build": 26,
+ "version": "0.6.9",
  "minNative": 2,
- "notes": "Botão de ataque sincronizado: cada toque é um golpe inteiro, e o Soulshot só é gasto quando o golpe acerta o momento do impacto. Ataques um pouco mais rápidos.",
+ "notes": "Fases da Aventura mais dinâmicas: câmera mais afastada, plataformas em 3 alturas, pulo duplo com cambalhota, monstros patrulhando (alguns lá no alto) e moedas para quem subir! O personagem agora vira de lado sem achatar.",
  "mandatory": true
 }

@@ -499,8 +499,8 @@ class Rival {
       else if (this.spr.anims.timeScale !== 1) this.spr.anims.timeScale = 1;
       const d = this.dash;
       // virada suave, respiração, passos e esticar no ar (igual ao jogador)
-      this.turn = d ? this.face : approachVal(this.turn, this.face, s.game.loop.delta / 1000 * 24);
-      const tv = (this.turn < 0 ? -1 : 1) * Math.max(0.18, Math.abs(this.turn));
+      this.turn = this.face; // virada instantânea (sem achatar)
+      const tv = this.face;
       const dt = Math.min(0.05, s.game.loop.delta / 1000); this.breath += dt;
       let bx = 1, by = 1, bob = 0;
       if (this.anim === 'idle' && this.ground) { const b = Math.sin(this.breath * 2.6); by += b * 0.014; bx -= b * 0.007; }
