@@ -1,7 +1,7 @@
 {
- "build": 31,
- "version": "0.6.14",
+ "build": 32,
+ "version": "0.6.15",
  "minNative": 2,
- "notes": "O Mago agora dá cambalhota no pulo duplo, igual ao Guerreiro e ao Caçador.",
+ "notes": "Arena Ranqueada jogador × jogador! Toque em PROCURAR PARTIDA: o jogo acha um adversário de verdade (PC ou celular). Vitória +30, derrota −30, ranks C/B/A/S e ranking. Todos começam com 800 pontos (rank B).",
  "mandatory": true
 }

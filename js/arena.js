@@ -60,7 +60,7 @@ function botSkill(o) { return Phaser.Math.Clamp(0.25 + (o.pts - ARENA_START) / 9
 function fighterInfo(c) {
   const e = {};
   for (const k of ['arma', 'armadura', 'joia']) { const it = c.equip[k]; e[k] = it ? { id: it.id, plus: it.plus || 0, mods: it.mods || [] } : null; }
-  return { name: c.name, cls: c.cls, gender: c.gender, level: c.level, equip: e, st: charStats(c), pts: arenaData(c).pts };
+  return { name: c.name, cls: c.cls, gender: c.gender, level: c.level, equip: e, st: charStats(c), pts: PvP.points(c) };
 }
 
 // ============================================================
@@ -658,60 +658,170 @@ class ArenaScene extends Phaser.Scene {
     this.add.image(W / 2, H / 2, 'arena').setDisplaySize(W + 10, H + 6);
     this.add.rectangle(W / 2, H / 2, W, H, 0x07060a, 0.55);
     txt(this, W / 2, 40, 'Arena', 46, '#f2c766', { origin: 0.5, title: true }).setStroke('#3a2208', 7);
-    // ---------- meu herói e liga
-    const lg = leagueOf(a.pts);
+    // ---------- meu herói e rank da Arena (C/B/A/S pelos pontos do servidor)
     ui(this, 28, 86, 'frame_big', 360, 548);
-    charImage(this, 208, 382, c, 0.78);
+    charImage(this, 208, 352, c, 0.7);
     txt(this, 208, 116, c.name, 28, '#f3e2b8', { origin: 0.5, title: true });
     txt(this, 208, 148, `${CLASSES[c.cls].name} • Nível ${c.level}`, 18, COL.dim, { origin: 0.5 });
-    txt(this, 208, 412, `Liga ${lg.name}`, 32, lg.color, { origin: 0.5, title: true });
-    txt(this, 208, 452, `${a.pts} pontos`, 24, '#f3e2b8', { origin: 0.5 });
-    const nx = LEAGUES[LEAGUES.indexOf(lg) + 1];
-    txt(this, 208, 482, nx ? `Próxima: ${nx.name} (${nx.min})` : 'Liga máxima!', 16, COL.dim, { origin: 0.5 });
-    txt(this, 208, 516, `Vitórias ${a.w} • Derrotas ${a.l}`, 18, COL.text, { origin: 0.5 });
-    const left = Math.max(0, ARENA_DAILY - a.fights);
-    txt(this, 208, 552, left ? `Lutas valendo pontos hoje: ${left}/${ARENA_DAILY}` : 'Lutas de hoje acabaram — treinos não valem pontos', 15, left ? '#7dff6a' : '#ffb36b', { origin: 0.5, align: 'center', wrap: 320 });
-    txt(this, 208, 596, `Recorde: ${a.best} pts`, 15, COL.dim, { origin: 0.5 });
-    // ---------- adversários
-    txt(this, 820, 98, 'Escolha seu adversário', 24, COL.goldTxt, { origin: 0.5, title: true });
-    a.opps.forEach((o, i) => this.oppCard(o, 560 + i * 262, 126));
-    button(this, 820, 536, 290, 52, '↻ Outros adversários', () => { a.opps = [0, 1, 2].map(i => makeBot(c, a, i)); Save.write(); this.scene.restart(); }, { size: 19, skin: 'btn_dark' });
+    this.rkBadge = this.add.container(208, 404);
+    this.rkInfo = [0, 1, 2, 3].map(i => txt(this, 208, 452 + i * 30, '', i === 0 ? 24 : 16, i === 0 ? '#f3e2b8' : COL.text, { origin: 0.5, align: 'center' }));
+    button(this, 208, 596, 220, 50, '🏆 Ranking', () => this.showRanking(), { size: 19, skin: 'btn_dark' });
+    this.drawRank();
+    if (PvP.enabled) PvP.register(c).then(() => { if (this.sys.isActive()) this.drawRank(); }).catch((e) => { if (this.sys.isActive()) this.drawRank(e.message); });
+    // ---------- Arena Ranqueada (jogador × jogador)
+    ui(this, 430, 86, 'panel_header', 820, 150).setAlpha(0.97);
+    txt(this, 460, 112, 'Arena Ranqueada', 30, '#f2c766', { title: true });
+    txt(this, 460, 156, 'Jogador × jogador, ao vivo • PC e celular', 17, COL.text, { bold: false });
+    txt(this, 460, 184, 'Vitória +30 • Derrota −30 • Sair da luta = derrota', 16, COL.dim, { bold: false });
+    const can = PvP.enabled && Net.available() && c.level >= ARENA_LVL;
+    button(this, 1086, 160, 300, 74, 'PROCURAR PARTIDA', () => this.findMatch(), { size: 23, title: true, skin: can ? 'btn_green' : 'btn_dark' });
+    // ---------- Treino contra a IA (não vale pontos)
+    txt(this, 840, 262, 'Treino contra a IA • não vale pontos', 21, COL.goldTxt, { origin: 0.5, title: true });
+    a.opps.forEach((o, i) => this.oppCard(o, 572 + i * 268, 282));
+    button(this, 1214, 262, 56, 40, '↻', () => { a.opps = [0, 1, 2].map(i => makeBot(c, a, i)); Save.write(); this.scene.restart(); }, { size: 22, skin: 'btn_dark' });
     // ---------- duelo com amigo
     ui(this, 430, 572, 'panel_header', 780, 92).setAlpha(0.95);
     txt(this, 456, 598, 'Duelo com amigo', 22, '#f3e2b8', { title: true });
     txt(this, 456, 628, 'Ao vivo, com código de sala • não vale pontos', 15, COL.dim, { bold: false });
     button(this, 952, 618, 176, 58, 'CRIAR SALA', () => this.createRoom(), { size: 19, title: true, skin: 'btn_green' });
     button(this, 1124, 618, 150, 58, 'ENTRAR', () => this.joinRoom(), { size: 19, title: true, skin: 'btn_blue' });
-    button(this, 110, H - 40, 160, 52, '‹ Vila', () => { Net.close(); fadeTo(this, 'Hub'); }, { size: 22, skin: 'btn_dark3' });
+    button(this, 110, H - 40, 160, 52, '‹ Vila', () => { this.stopQueue(); Net.close(); fadeTo(this, 'Hub'); }, { size: 22, skin: 'btn_dark3' });
     screenFrame(this);
-    this.events.once('shutdown', () => { if (this.waiting) Net.close(); });
+    this.events.once('shutdown', () => { if (this.waiting) Net.close(); this.stopQueue(true); });
+  }
+  // selo do rank + números (pontos que o aparelho conhece; atualiza quando o servidor responde)
+  drawRank(err) {
+    const c = this.c, me = (c.pvp && c.pvp.me) || null, pts = PvP.points(c), rk = arenaRankOf(pts);
+    this.rkBadge.removeAll(true);
+    const g = this.add.image(0, 0, 'fx_glow').setTint(rk.tint).setScale(1.3).setAlpha(0.45);
+    const t = txt(this, 0, -2, rk.id, 64, rk.color, { origin: 0.5, title: true, stroke: 8 });
+    const l = txt(this, 0, -46, 'RANK', 15, COL.dim, { origin: 0.5 });
+    this.rkBadge.add([g, l, t]);
+    const nx = ARENA_RANKS[ARENA_RANKS.indexOf(rk) + 1];
+    const w = me ? me.wins : 0, lo = me ? me.losses : 0, n = w + lo;
+    this.rkInfo[0].setText(`${pts} pontos`);
+    this.rkInfo[1].setText(nx ? `Rank ${nx.id} com ${nx.min} pontos` : 'Rank máximo!');
+    this.rkInfo[2].setText(`Vitórias ${w} • Derrotas ${lo}${n ? ` • ${Math.round(w * 100 / n)}%` : ''}`);
+    this.rkInfo[3].setText(err ? err : !PvP.enabled ? 'Arena Ranqueada indisponível' : me ? `#${me.pos} no ranking • vitória vale +${me.winPts}` : 'Conectando ao servidor...')
+      .setColor(err ? '#ff8a8a' : COL.dim);
   }
   oppCard(o, x, y) {
-    const lg = leagueOf(o.pts);
-    ui(this, x - 120, y, 'panel_parch', 240, 384);
-    const g = this.add.image(x, y + 230, 'fx_glow').setTint(lg.tint).setScale(1.5, 2).setAlpha(0.25);
-    charImage(this, x, y + 268, o, 0.5);
-    txt(this, x, y + 26, o.name, 22, '#5a2a10', { origin: 0.5, title: true, stroke: 0 });
-    txt(this, x, y + 54, `${CLASSES[o.cls].name} • Nv.${o.level}`, 16, '#3b2510', { origin: 0.5, stroke: 0 });
-    txt(this, x, y + 292, `${lg.name} • ${o.pts} pts`, 16, '#3b2510', { origin: 0.5, stroke: 0 });
-    const a = arenaData(this.c), win = arenaReward(a.pts, o.pts, true);
-    txt(this, x, y + 314, a.fights < ARENA_DAILY ? `Vitória: +${win} pts` : 'Treino', 14, a.fights < ARENA_DAILY ? '#2f6b1e' : '#6a5a40', { origin: 0.5, stroke: 0 });
-    button(this, x, y + 352, 180, 50, 'LUTAR', () => {
-      fadeTo(this, 'ArenaBattle', { mode: 'ai', opp: Object.assign({ skill: botSkill(o) }, o), ranked: a.fights < ARENA_DAILY });
-    }, { size: 21, title: true, skin: 'btn_bronze' });
+    ui(this, x - 124, y, 'panel_parch', 248, 280);
+    charImage(this, x, y + 214, o, 0.4);
+    txt(this, x, y + 32, o.name, 21, '#5a2a10', { origin: 0.5, title: true, stroke: 0 });
+    txt(this, x, y + 58, `${CLASSES[o.cls].name} • Nv.${o.level}`, 15, '#3b2510', { origin: 0.5, stroke: 0 });
+    button(this, x, y + 246, 170, 44, 'TREINAR', () => {
+      fadeTo(this, 'ArenaBattle', { mode: 'ai', opp: Object.assign({ skill: botSkill(o) }, o), ranked: false });
+    }, { size: 19, title: true, skin: 'btn_bronze' });
+  }
+  // ---------- ranking (os 30 melhores)
+  showRanking() {
+    const { L, close } = this.overlay(104, 596);
+    L(txt(this, W / 2, 152, '🏆 Ranking da Arena', 32, '#f2c766', { origin: 0.5, title: true }));
+    const msg = L(txt(this, W / 2, 360, 'Carregando...', 20, COL.dim, { origin: 0.5 }));
+    L(button(this, W / 2, 652, 200, 50, 'Fechar', () => close(), { size: 20 }));
+    if (!PvP.enabled) { msg.setText('Arena Ranqueada indisponível'); return; }
+    PvP.top(30).then((list) => {
+      if (!msg.active) return;
+      if (!list || !list.length) { msg.setText('Ninguém lutou ainda. Seja o primeiro!'); return; }
+      msg.destroy();
+      const myName = this.c.name;
+      list.slice(0, 15).forEach((p, i) => {
+        const y = 196 + i * 29, rk = arenaRankOf(p.points), me = p.name === myName;
+        L(txt(this, W / 2 - 300, y, `${i + 1}.`, 18, i < 3 ? '#f2c766' : COL.text, { bold: true }));
+        L(txt(this, W / 2 - 258, y, p.name, 18, me ? '#7dff6a' : '#f3e2b8', { bold: me }));
+        L(txt(this, W / 2 - 40, y, `${CLASSES[p.cls] ? CLASSES[p.cls].name : ''} Nv.${p.level}`, 16, COL.dim, { bold: false }));
+        L(txt(this, W / 2 + 130, y, rk.id, 20, rk.color, { title: true }));
+        L(txt(this, W / 2 + 170, y, `${p.points} pts`, 18, '#f3e2b8', { bold: false }));
+        L(txt(this, W / 2 + 256, y, `${p.wins}V ${p.losses}D`, 15, COL.dim, { bold: false }));
+      });
+    }).catch((e) => { if (msg.active) msg.setText(e.message).setColor('#ff8a8a'); });
+  }
+  // ---------- fila da Arena Ranqueada
+  findMatch() {
+    const c = this.c;
+    if (c.level < ARENA_LVL) { toast(this, `A Arena abre no nível ${ARENA_LVL}`, COL.red); return; }
+    if (!PvP.enabled) { toast(this, 'Arena Ranqueada indisponível', COL.red); return; }
+    if (!this.netReady()) return;
+    const { L, close } = this.overlay();
+    this.qClose = close;
+    L(txt(this, W / 2, 196, 'Arena Ranqueada', 34, '#f2c766', { origin: 0.5, title: true }));
+    const info = L(txt(this, W / 2, 262, 'Entrando na fila...', 22, '#f3e2b8', { origin: 0.5 }));
+    const clock = L(txt(this, W / 2, 330, '0:00', 56, '#ffffff', { origin: 0.5, title: true, stroke: 8 }));
+    const sub = L(txt(this, W / 2, 400, '', 17, COL.dim, { origin: 0.5, align: 'center' }));
+    const cancel = L(button(this, W / 2, 520, 220, 56, 'Cancelar', () => { if (this.q) this.stopQueue(); else if (this.qClose) { this.qClose(); this.qClose = null; } }, { size: 20 }));
+    const t0 = this.time.now;
+    this.q = { on: true, info, clock, sub, cancel, busy: false };
+    this.q.tick = this.time.addEvent({ delay: 250, loop: true, callback: () => {
+      const s = Math.floor((this.time.now - t0) / 1000); clock.setText(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
+    } });
+    const handle = (d) => {
+      if (!this.q || !this.q.on) return;
+      if (d && d.match) return this.matchFound(d);
+      if (d && d.gone) { info.setText('Saiu da fila (tempo esgotado)').setColor('#ff8a8a'); this.q.on = false; return; }
+      info.setText('Procurando adversário...');
+      sub.setText(d && d.inQueue > 1 ? `${d.inQueue} jogadores na fila agora` : 'Esperando outro jogador entrar na fila...');
+    };
+    const fail = (e) => { if (this.q && this.q.on) info.setText(e.message).setColor('#ff8a8a'); };
+    PvP.register(c).then(() => PvP.join(c)).then((d) => {
+      handle(d);
+      if (!this.q || !this.q.on) return;
+      this.q.poll = this.time.addEvent({ delay: 2000, loop: true, callback: () => {
+        if (!this.q || !this.q.on || this.q.busy) return;
+        this.q.busy = true;
+        PvP.poll(c).then(handle, fail).finally(() => { if (this.q) this.q.busy = false; });
+      } });
+    }).catch(fail);
+  }
+  stopQueue(silent) {
+    const q = this.q; if (!q) return;
+    this.q = null; q.on = false;
+    if (q.tick) q.tick.remove(); if (q.poll) q.poll.remove();
+    if (!q.matched) PvP.leave(this.c).then((d) => { if (d && d.match && !silent) PvP.report(this.c, d.match, 'void').catch(() => {}); }).catch(() => {});
+    if (!silent && this.qClose) { this.qClose(); this.qClose = null; }
+  }
+  // o servidor juntou os dois: liga os aparelhos com o código secreto da partida
+  matchFound(d) {
+    const q = this.q; q.on = false; q.matched = true;
+    if (q.poll) q.poll.remove(); if (q.tick) q.tick.remove();
+    q.cancel.setVisible(false);
+    const o = d.opp, rk = arenaRankOf(o.points);
+    Sfx.play('warn', 0.5);
+    q.info.setText('Adversário encontrado!').setColor('#7dff6a');
+    q.clock.setText(o.name).setFontSize(44).setColor(rk.color);
+    q.sub.setText(`${CLASSES[o.cls] ? CLASSES[o.cls].name : ''} • Nível ${o.level} • Rank ${rk.id} • ${o.points} pts\nConectando...`);
+    this.rk = { match: d.match, code: d.code };
+    this.waiting = true;
+    const fail = () => {
+      if (!this.waiting) return; this.waiting = false;
+      PvP.report(this.c, d.match, 'void').catch(() => {});
+      Net.close();
+      q.sub.setText('Não deu para conectar com o adversário.\nNada foi contado. Tente de novo.').setColor('#ff8a8a');
+      q.cancel.setVisible(true);
+      this.q = null;
+    };
+    const tOut = this.time.delayedCall(25000, fail);
+    const go = () => { tOut.remove(); if (!this.waiting) return; this.startDuel(null, this.rk); this.time.delayedCall(12000, fail); };
+    if (d.role === 'host') {
+      Net.host(0, d.code).then(() => Net.on('open', go)).catch(fail);
+    } else {
+      // quem entra espera um pouquinho a sala do outro abrir e tenta de novo
+      const tryJoin = (n) => Net.join(d.code, 6000).then(go).catch(() => { if (this.waiting && n > 0) this.time.delayedCall(800, () => tryJoin(n - 1)); else fail(); });
+      this.time.delayedCall(700, () => tryJoin(3));
+    }
   }
   // ---------- salas
-  overlay() {
+  overlay(y = 150, h = 420) {
     const ov = []; const L = (o) => { ov.push(o.setDepth(3000 + ov.length)); return o; };
     L(this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.75).setInteractive());
-    L(ui(this, W / 2 - 330, 150, 'frame_big', 660, 420));
+    L(ui(this, W / 2 - 330, y, 'frame_big', 660, h));
     return { L, close: () => ov.forEach(o => o.destroy()) };
   }
   netReady(onFail) {
     if (Net.available()) return true;
     toast(this, 'Este aparelho não suporta o duelo online', COL.red); return false;
   }
-  startDuel(L) {
+  startDuel(L, rk = null) {
     // troca de dados dos heróis; quando os dois tiverem o do outro, a luta começa
     const me = fighterInfo(this.c);
     let started = false;
@@ -719,11 +829,12 @@ class ArenaScene extends Phaser.Scene {
       if (started) return; started = true;
       this.waiting = false;
       if ((d.v || 0) !== 2) { toast(this, 'O amigo está com outra versão do jogo', COL.red); Net.close(); return; }
-      fadeTo(this, 'ArenaBattle', { mode: 'net', opp: d.me, role: Net.role, code: Net.code });
+      if (rk && d.rk !== rk.match) { toast(this, 'Adversário errado — tente de novo', COL.red); Net.close(); return; }
+      fadeTo(this, 'ArenaBattle', { mode: 'net', opp: d.me, role: Net.role, code: Net.code, ranked: !!rk, match: rk && rk.match });
     });
     Net.on('close', () => { if (!started) { toast(this, 'O amigo saiu da sala', COL.red); this.scene.restart(); } });
     Net.on('error', (e) => { toast(this, e.msg, COL.red); });
-    Net.send('hello', { v: 2, me }); // v2 = tecla I (0.6.0)
+    Net.send('hello', { v: 2, me, rk: rk && rk.match }); // v2 = tecla I (0.6.0); rk = partida ranqueada
   }
   createRoom() {
     if (!this.netReady()) return;
@@ -774,6 +885,7 @@ class ArenaBattleScene extends BattleScene {
   constructor() { super('ArenaBattle'); }
   init(data) {
     this.mode = data.mode || 'ai'; this.opp = data.opp; this.ranked = !!data.ranked; this.role = data.role; this.code = data.code;
+    this.match = data.match || null; this.rankedNet = this.mode === 'net' && this.ranked && !!this.match; this.reported = false;
     // a mesma cena é reaproveitada na revanche: zera o estado da rodada anterior
     this.started = false; this.lastHeard = 0; this.iLeft = false; this.myRematch = false; this.otherRematch = false; this.menuUi = null; this.waitTxt = null; this.rmTxt = null; this.ping = 0;
     this.areaId = 'arena'; this.phase = 1; this.pvp = true; this.wideOn = true; this.worldW = ARENA_W; this.platLayout = ARENA_PLATS; this.netMode = this.mode === 'net'; this.round = data.round || 1; this.bodySide = null;
@@ -845,7 +957,7 @@ class ArenaBattleScene extends BattleScene {
     this.rMpBar = this.hud(bar(this, W - 422, 94, 390, 14, 0x3d7bff));
     // tempo
     this.timerTxt = this.hud(txt(this, W / 2, 46, String(ARENA_TIME), 48, '#ffffff', { origin: 0.5, title: true, stroke: 7 }));
-    this.hud(txt(this, W / 2, 88, this.netMode ? `Duelo • Sala ${this.code || ''}` : (this.ranked ? `Arena • Liga ${leagueOf(arenaData(this.ch).pts).name}` : 'Arena • Treino'), 15, COL.goldTxt, { origin: 0.5 }));
+    this.hud(txt(this, W / 2, 88, this.rankedNet ? `Arena Ranqueada • Rank ${arenaRankOf(PvP.points(this.ch)).id}` : this.netMode ? `Duelo • Sala ${this.code || ''}` : 'Arena • Treino', 15, COL.goldTxt, { origin: 0.5 }));
     this.pingTxt = this.netMode ? this.hud(txt(this, W / 2, 110, '', 13, COL.dim, { origin: 0.5 })) : null;
     const pb = button(this, W / 2, 148, 64, 46, this.netMode ? '☰' : 'II', () => this.togglePause(), { size: 22 });
     this.hud(pb);
@@ -1009,8 +1121,8 @@ class ArenaBattleScene extends BattleScene {
     this.menuUi = [];
     L(this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.45));
     L(panel(this, W / 2 - 200, 220, 400, 260, 0.95));
-    L(txt(this, W / 2, 262, 'Duelo', 32, COL.goldTxt, { origin: 0.5, title: true }));
-    L(txt(this, W / 2, 300, '(a luta continua rolando! Sair = empate)', 15, COL.dim, { origin: 0.5 }));
+    L(txt(this, W / 2, 262, this.rankedNet ? 'Arena Ranqueada' : 'Duelo', 32, COL.goldTxt, { origin: 0.5, title: true }));
+    L(txt(this, W / 2, 300, this.rankedNet ? '(a luta continua rolando! Sair = DERROTA)' : '(a luta continua rolando! Sair = empate)', 15, this.rankedNet ? '#ffb36b' : COL.dim, { origin: 0.5 }));
     L(button(this, W / 2, 352, 260, 54, 'Voltar à luta', () => this.togglePause(), { size: 20 }));
     L(button(this, W / 2, 420, 260, 54, 'Sair da luta', () => this.leaveDuel(), { size: 20, color: 0x5a3a12 }));
   }
@@ -1022,7 +1134,11 @@ class ArenaBattleScene extends BattleScene {
     this.netT = 0; this.pingT = 0; this.ping = 0; this.ready = { me: false, other: false };
     on('s', (d) => { r.net = Object.assign(d, { at: this.time.now }); this.lastHeard = this.time.now; });
     // alguém saiu da luta (botão Sair, fechou o app ou ficou muito tempo minimizado): EMPATE
-    on('quit', (d) => { if (this.state !== 'ended') this.finish('draw', d.why === 'timeout' ? 'Você ficou muito tempo fora do jogo' : `${this.opp.name} saiu do jogo`); else this.otherLeft(); });
+    on('quit', (d) => {
+      if (this.state === 'ended') return this.otherLeft();
+      if (d.why === 'timeout') return this.finish(this.rankedNet ? 'lose' : 'draw', 'Você ficou muito tempo fora do jogo');
+      this.finish(this.rankedNet && this.started ? 'win' : 'draw', `${this.opp.name} saiu do jogo`);
+    });
     on('act', (d) => this.remoteAct(d));
     on('hurt', (d) => { if (!r.dead) r.showHurt(d.d, false, Math.sign(r.x - this.p.x) || 1); });
     on('dodge', () => r.showDodge());
@@ -1030,7 +1146,7 @@ class ArenaBattleScene extends BattleScene {
     on('end', (d) => { const me = this.role === 'host' ? 'host' : 'guest'; this.finish(d.r === 'draw' ? 'draw' : d.r === me ? 'win' : 'lose'); });
     on('ping', (d) => this.ns('pong', { at: d.at }));
     on('pong', (d) => { this.ping = Math.round(performance.now() - d.at); });
-    Net.on('close', () => { if (this.state !== 'ended') this.finish('draw', `${this.opp.name} saiu do jogo`); else this.otherLeft(); });
+    Net.on('close', () => { if (this.state !== 'ended') this.finish(this.rankedNet && this.started ? 'win' : 'draw', `${this.opp.name} saiu do jogo`); else this.otherLeft(); });
     on('rematch', () => { this.otherRematch = true; this.tryRematch(); });
     on('ready', () => { this.ready.other = true; this.tryGo(); });
     on('go', () => { if (this.role !== 'host' && this.state === 'intro' && !this.started) { this.started = true; this.countdown(); } });
@@ -1049,7 +1165,7 @@ class ArenaBattleScene extends BattleScene {
   leaveDuel() {
     if (this.menuUi) { this.menuUi.forEach(o => o.destroy()); this.menuUi = null; }
     this.ns('quit'); this.iLeft = true;
-    this.finish('draw', 'Você saiu do jogo');
+    this.finish(this.rankedNet && this.started ? 'lose' : 'draw', 'Você saiu do jogo');
     this.time.delayedCall(400, () => Net.close());
   }
   netTick(delta) {
@@ -1058,7 +1174,7 @@ class ArenaBattleScene extends BattleScene {
     // o outro parou de mandar notícias (app minimizado / caiu a internet) por 10 s: empate
     if (this.state === 'play' && this.lastHeard && this.time.now - this.lastHeard > 10000) {
       this.ns('quit', { why: 'timeout' });
-      this.finish('draw', `${this.opp.name} saiu do jogo`);
+      this.finish(this.rankedNet ? 'win' : 'draw', `${this.opp.name} saiu do jogo`);
     }
     if (this.pingT <= 0) { this.pingT = 2000; this.ns('ping', { at: performance.now() }); if (this.pingTxt) this.pingTxt.setText(this.ping ? `ping ${this.ping} ms` : ''); }
   }
@@ -1110,6 +1226,11 @@ class ArenaBattleScene extends BattleScene {
       }
       lg1 = leagueOf(a.pts);
       Save.write();
+    } else if (this.rankedNet) {
+      gold = res === 'win' ? 60 + c.level * 12 : res === 'draw' ? 30 + c.level * 5 : 15 + c.level * 3;
+      if (!this.started) gold = 0;
+      c.gold += gold; Save.write();
+      this.sendResult(this.started ? res : 'void');
     }
     this.time.delayedCall(res === 'lose' ? 1100 : 900, () => {
       const L = (o) => this.hud(o);
@@ -1131,6 +1252,15 @@ class ArenaBattleScene extends BattleScene {
         L(button(this, W / 2 - 150, 520, 260, 60, pcKeys ? 'ARENA (J)' : 'ARENA', () => fadeTo(this, 'Arena'), { size: 22, title: true }));
         this.keyShortcut(() => fadeTo(this, 'Arena'));
         L(button(this, W / 2 + 150, 520, 260, 60, 'VILA', () => fadeTo(this, 'Hub'), { size: 22, title: true }));
+      } else if (this.rankedNet) {
+        this.rkTxt = L(txt(this, W / 2, y, 'Enviando o resultado...', 26, COL.dim, { origin: 0.5 }));
+        this.rkTxt2 = L(txt(this, W / 2, y + 48, '', 24, '#f3e2b8', { origin: 0.5, title: true }));
+        this.rkTxt3 = L(txt(this, W / 2, y + 90, `+${gold} 🪙`, 20, COL.goldTxt, { origin: 0.5 }));
+        const pcKeys = !(this.sys.game.device.input.touch || location.search.includes('touch'));
+        L(button(this, W / 2 - 150, 520, 260, 60, pcKeys ? 'ARENA (J)' : 'ARENA', () => { Net.close(); fadeTo(this, 'Arena'); }, { size: 22, title: true }));
+        this.keyShortcut(() => { Net.close(); fadeTo(this, 'Arena'); });
+        L(button(this, W / 2 + 150, 520, 260, 60, 'VILA', () => { Net.close(); fadeTo(this, 'Hub'); }, { size: 22, title: true }));
+        if (this.rkRes) this.showRankRes(this.rkRes);
       } else {
         L(txt(this, W / 2, y + 10, 'Duelo amistoso: não vale pontos', 20, COL.dim, { origin: 0.5 }));
         this.rmTxt = L(txt(this, W / 2, y + 70, '', 19, COL.goldTxt, { origin: 0.5 }));
@@ -1143,6 +1273,31 @@ class ArenaBattleScene extends BattleScene {
         if (!Net.open) this.otherLeft();
       }
     });
+  }
+  // manda o resultado ao servidor; se o outro ainda não mandou, tenta de novo (até ~50 s)
+  sendResult(res, tries = 10) {
+    if (this.reported && tries === 10) return; this.reported = true;
+    const r0 = arenaRankOf(PvP.points(this.ch)).id;
+    PvP.report(this.ch, this.match, res).then((d) => {
+      if (d.status === 'live' && tries > 0) { this.rkWait = true; if (this.rkTxt && this.rkTxt.active) this.rkTxt.setText('Esperando o resultado do adversário...'); this.time.delayedCall(5000, () => this.sendResult(res, tries - 1)); return; }
+      this.rkRes = Object.assign({ r0 }, d); this.showRankRes(this.rkRes);
+    }).catch((e) => {
+      if (tries > 0) { this.time.delayedCall(4000, () => this.sendResult(res, tries - 1)); return; }
+      this.rkRes = { error: e.message }; this.showRankRes(this.rkRes);
+    });
+  }
+  showRankRes(d) {
+    if (!this.rkTxt || !this.rkTxt.active) return;
+    if (d.error) { this.rkTxt.setText(d.error).setColor('#ff8a8a'); return; }
+    if (d.status === 'void') { this.rkTxt.setText('Partida anulada: não vale pontos').setColor(COL.dim); }
+    else if (d.status === 'done') {
+      const dl = d.delta || 0;
+      this.rkTxt.setText(`${dl > 0 ? '+' : ''}${dl} pontos`).setColor(dl > 0 ? '#7dff6a' : dl < 0 ? '#ff8a8a' : '#d4dbe6').setFontSize(34);
+    } else this.rkTxt.setText('O resultado ainda não foi confirmado').setColor(COL.dim);
+    if (d.me) {
+      const rk = arenaRankOf(d.me.points);
+      this.rkTxt2.setText(`Rank ${rk.id} • ${d.me.points} pts${rk.id !== d.r0 ? (ARENA_RANKS.findIndex(x => x.id === rk.id) > ARENA_RANKS.findIndex(x => x.id === d.r0) ? `   ⬆ Subiu para o Rank ${rk.id}!` : `   ⬇ Caiu para o Rank ${rk.id}`) : ''}`).setColor(rk.color);
+    }
   }
   otherLeft() { if (this.iLeft) return; if (this.rmTxt && this.rmTxt.active) this.rmTxt.setText('O amigo saiu da sala').setColor('#ff8a8a'); }
   tryRematch() {

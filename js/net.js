@@ -18,10 +18,11 @@ const Net = {
     return s;
   },
   // cria a sala e espera o amigo entrar. Resolve com o código assim que a sala existe.
-  host(tries = 3) {
+  // fixed = código já combinado (Arena Ranqueada: o servidor escolhe o código e avisa os dois)
+  host(tries = 3, fixed = null) {
     this.close();
     return new Promise((resolve, reject) => {
-      const code = this.makeCode();
+      const code = fixed || this.makeCode();
       const peer = this.peer = new Peer(NET_PREFIX + code, this.opts());
       const t = setTimeout(() => reject(new Error('Sem resposta do servidor de salas')), 12000);
       peer.on('open', () => { clearTimeout(t); this.role = 'host'; this.code = code; resolve(code); });
@@ -31,21 +32,21 @@ const Net = {
       });
       peer.on('error', (e) => {
         clearTimeout(t);
-        if (e.type === 'unavailable-id' && tries > 0) { this.host(tries - 1).then(resolve, reject); return; }
+        if (e.type === 'unavailable-id' && tries > 0 && !fixed) { this.host(tries - 1).then(resolve, reject); return; }
         if (!this.code) reject(new Error(netErr(e))); else this.emit('error', { msg: netErr(e) });
       });
       peer.on('disconnected', () => { if (this.conn && this.conn.open) return; try { peer.reconnect(); } catch (e) {} });
     });
   },
   // entra na sala do amigo
-  join(code) {
+  join(code, waitMs = 15000) {
     this.close();
     code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     return new Promise((resolve, reject) => {
       const peer = this.peer = new Peer(undefined, this.opts());
       let done = false;
       const fail = (msg) => { if (done) return; done = true; clearTimeout(t); this.close(); reject(new Error(msg)); };
-      const t = setTimeout(() => fail('Sala não encontrada (confira o código)'), 15000);
+      const t = setTimeout(() => fail('Sala não encontrada (confira o código)'), waitMs);
       peer.on('open', () => {
         const c = peer.connect(NET_PREFIX + code, { reliable: true, serialization: 'json' });
         this.role = 'guest'; this.code = code;
