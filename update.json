@@ -1,7 +1,7 @@
 {
- "build": 27,
- "version": "0.6.10",
+ "build": 28,
+ "version": "0.6.11",
  "minNative": 2,
- "notes": "Flechas e magia agora vão em linha reta: miram no inimigo na hora do tiro (em cima, embaixo ou na mesma altura) e não fazem mais curva.",
+ "notes": "O Caçador e a Caçadora não seguram mais a faca: só o arco.",
  "mandatory": true
 }
