@@ -885,7 +885,7 @@ class BattleScene extends Phaser.Scene {
       } else if (a.kind === 'arrow') {
         Sfx.shoot(); const ar = this.shoot('fx_arrow', fin ? 1600 : 1250, 0, mult, fin, 0, { face, dy: -105, dx: 110, knock: fin ? 45 : 10, scale: fin ? 1.3 : 1, life: 0.62 }); // alcance ~800
         if (ss) { ar.soul = true; ar.trail = 0x8cccff; ar.s.setTint(0xb8e0ff); FX.pop(this, p.x + face * 110, p.y - 105, 'glow', 0x8cccff, 0.06, 0.3, 160, { alpha: 0.5 }); }
-        if (fin && this.ch.level >= 5) for (const ang of [-9, 9]) this.shoot('fx_arrow', 1450, ang, mult * 0.7, true, 0, { face, dy: -105, dx: 110, noAim: true, scale: 1.1, life: 0.62 }); // Tiro Triplo
+        if (fin && this.ch.level >= 5) for (const ang of [-9, 9]) this.shoot('fx_arrow', 1450, ang, mult * 0.7, true, 0, { face, dy: -105, dx: 110, noAim: true, aim: ar.aim, scale: 1.1, life: 0.62 }); // Tiro Triplo (leque em volta da mira)
       } else {
         Sfx.magic(); const ob = this.shoot('fx_orb', fin ? 900 : 760, 0, mult, false, fin ? 130 : 80, { face, dy: -112, dx: 105, scale: fin ? 1.45 : 1, life: 0.92 }); // alcance ~700
         FX.magicCircle(this, p.x + face * 95, p.y - 112, 0xc6a2ff, fin ? 0.22 : 0.16, 380, { sx: 0.45 }); // círculo mágico na mão (V2)
@@ -900,20 +900,23 @@ class BattleScene extends Phaser.Scene {
     if (this.rival) { const r = this.rival, d = (r.x - p.x) * face; if (d > -20 && d < (o.dx ?? 70) + 20 && Math.abs(r.y - p.y) < 200) x = p.x + face * Math.max(10, d - 10); }
     const s = this.anims.exists(key) ? this.add.sprite(x, y, key).play(key) : this.add.image(x, y, key);
     s.setDepth(26).setFlipX(face < 0).setScale(o.scale || 1);
-    // atirando de cima (pulo / plataforma): mira para baixo no monstro mais perto à frente
-    // (na arena também mira para cima, no rival em cima da plataforma)
-    if (!angleDeg && !o.noAim && (GROUND_Y - p.y > 60 || this.pvp)) {
+    // mira: na hora do tiro aponta para o meio do inimigo mais perto à frente (em cima, embaixo ou na mesma altura)
+    // e o tiro vai em LINHA RETA (não faz curva). angleDeg soma um leque (Chuva de Flechas, Tiro Triplo).
+    let aim = 0;
+    if (!o.noAim) {
       let best = null;
-      for (const m of this.monsters) { const dx = (m.x - x) * face; if (m.hp > 0 && dx > 40 && dx < 1000 && (!best || dx < best.dx)) best = { m, dx }; }
-      if (best) {
-        const ty = (best.m.y ?? GROUND_Y) - best.m.height * 0.5;
-        if (!this.pvp || Math.abs(ty - y) > 70) angleDeg = Phaser.Math.Clamp(Phaser.Math.RadToDeg(Math.atan2(ty - y, best.dx)), this.pvp ? -40 : 0, 40);
+      for (const m of this.monsters) {
+        if (m.hp <= 0 || m.state === 'dead') continue;
+        const dx = (m.x - x) * face, ty = (m.y ?? GROUND_Y) + (m.yOff || 0) - m.height * 0.5;
+        if (dx > 30 && dx < 1000 && Math.abs(ty - y) < dx * 1.4 + 60 && (!best || dx < best.dx)) best = { m, dx, ty };
       }
-    }
+      if (best) aim = Phaser.Math.Clamp(Phaser.Math.RadToDeg(Math.atan2(best.ty - y, best.dx)), -55, 55);
+    } else if (o.aim !== undefined) aim = o.aim;
+    angleDeg = aim + (angleDeg || 0);
     const rad = Phaser.Math.DegToRad(angleDeg);
     const sh = { s, vx: Math.cos(rad) * speed * face, vy: Math.sin(rad) * speed, mult, pierce, splash, hit: new Set(),
       life: o.life || 1.3, trail: o.trail, knock: o.knock ?? 10, hitR: Math.max(o.hitR || 0, key === 'fx_ring' ? 0 : 16), onHit: o.onHit,
-      home: key !== 'fx_ring' && !o.noHome && !(o.noAim && angleDeg) }; // segue o inimigo (sobe/desce até a altura dele)
+      home: false, aim }; // linha reta (antes seguia o inimigo e fazia curva)
     s.rotation = face > 0 ? rad : -rad;
     if (key === 'fx_orb') { this.tweens.add({ targets: s, scale: (o.scale || 1) * 1.25, duration: 120, yoyo: true, repeat: -1 }); sh.trail = 0xb79bff; }
     if (this.wfx && (key === 'fx_orb' || key === 'fx_arrow')) { sh.trail = this.wfx; s.setTint(this.wfx); } // arma premium
