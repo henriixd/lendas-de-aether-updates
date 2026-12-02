@@ -1294,6 +1294,8 @@ function bowDY(c) { return BOW_Y[bowKey(c)] ?? -160; }
 function bowDX(c, anim) { const k = bowKey(c); return (anim && BOW_X[k + '_' + anim]) ?? BOW_X[k] ?? 95; }
 function artKey(cls, gender) { return gender === 'f' ? `${cls}_f_art` : `${cls}_art`; }
 
+// Cambalhota do Mago (pulo duplo): gerada por dev/scripts/mage_roll.py a partir do quadro parado (fora do bloco gerado)
+Object.assign(ANIM_META, {"mage_roll": {"frames": 8, "size": 256, "scale": 0.864, "ox": 0.487, "oy": 1.0, "w": 248}, "mage_f_roll": {"frames": 8, "size": 256, "scale": 0.931, "ox": 0.493, "oy": 1.0, "w": 246}, "mage_p_roll": {"frames": 8, "size": 256, "scale": 0.864, "ox": 0.491, "oy": 1.0, "w": 253}, "mage_f_p_roll": {"frames": 8, "size": 256, "scale": 0.919, "ox": 0.493, "oy": 1.0, "w": 255}});
 function loadAnimSheets(scene) {
   for (const key in ANIM_META) {
     const m = ANIM_META[key];

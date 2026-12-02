@@ -1,7 +1,7 @@
 {
- "build": 30,
- "version": "0.6.13",
+ "build": 31,
+ "version": "0.6.14",
  "minNative": 2,
- "notes": "Arena e Masmorra no cenário amplo: câmera afastada, plataformas em 3 alturas, pulo duplo. Na Arena a câmera aproxima e afasta e o adversário sobe nas plataformas; na Masmorra os monstros também aparecem no alto.",
+ "notes": "O Mago agora dá cambalhota no pulo duplo, igual ao Guerreiro e ao Caçador.",
  "mandatory": true
 }
